@@ -74,9 +74,9 @@ export default function FilterModal({
       <div className="space-y-6">
         {/* TIER VERIFIKASI */}
         <section>
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-            <SlidersHorizontal size={15} className="text-[#047857]" />
-            Tier Layanan & Verifikasi
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
+            <SlidersHorizontal size={15} className="text-emerald-700" />
+            Tier Layanan &amp; Verifikasi
           </h3>
           <div className="grid grid-cols-3 gap-2">
             {(
@@ -91,10 +91,10 @@ export default function FilterModal({
                 type="button"
                 aria-pressed={verified === item.value}
                 onClick={() => setVerified(item.value)}
-                className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
                   verified === item.value
-                    ? "border-[#047857] bg-[#ECFDF5] text-[#047857]"
-                    : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-50"
+                    ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                    : "glass-pill text-slate-700 hover:text-slate-900"
                 }`}
               >
                 {item.label}
@@ -105,7 +105,7 @@ export default function FilterModal({
 
         {/* TIPE KOST */}
         <section>
-          <h3 className="mb-3 text-sm font-bold text-[#0F172A]">Tipe Kost</h3>
+          <h3 className="mb-3 text-sm font-bold text-slate-900">Tipe Kost</h3>
           <div className="flex flex-wrap gap-2">
             {["Putra", "Putri", "Campur"].map((item) => (
               <Chip
@@ -121,7 +121,7 @@ export default function FilterModal({
 
         {/* FAKULTAS TERDEKAT */}
         <section>
-          <h3 className="mb-3 text-sm font-bold text-[#0F172A]">
+          <h3 className="mb-3 text-sm font-bold text-slate-900">
             Dekat Fakultas UNNES
           </h3>
           <div className="flex flex-wrap gap-2">
@@ -139,7 +139,7 @@ export default function FilterModal({
 
         {/* HARGA */}
         <section>
-          <h3 className="mb-3 text-sm font-bold text-[#0F172A]">
+          <h3 className="mb-3 text-sm font-bold text-slate-900">
             Rentang Harga per Bulan
           </h3>
 
@@ -147,7 +147,7 @@ export default function FilterModal({
             <div>
               <label
                 htmlFor="min-harga"
-                className="mb-1.5 block text-xs font-medium text-[#64748B]"
+                className="mb-1.5 block text-xs font-medium text-slate-600"
               >
                 Harga Minimum
               </label>
@@ -161,9 +161,9 @@ export default function FilterModal({
                 onChange={(e) =>
                   setMinHarga(Math.min(Number(e.target.value) || 0, maxHarga))
                 }
-                className="min-h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#047857]"
+                className="glass-input min-h-11 w-full rounded-xl px-3 text-sm tabular-nums text-slate-900 outline-none"
               />
-              <p className="mt-1 text-xs tabular-nums text-[#64748B]">
+              <p className="mt-1 text-xs tabular-nums text-slate-600">
                 {formatRupiah(minHarga)}
               </p>
             </div>
@@ -171,7 +171,7 @@ export default function FilterModal({
             <div>
               <label
                 htmlFor="max-harga"
-                className="mb-1.5 block text-xs font-medium text-[#64748B]"
+                className="mb-1.5 block text-xs font-medium text-slate-600"
               >
                 Harga Maksimum
               </label>
@@ -185,9 +185,9 @@ export default function FilterModal({
                 onChange={(e) =>
                   setMaxHarga(Math.max(Number(e.target.value) || 0, minHarga))
                 }
-                className="min-h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm tabular-nums text-[#0F172A] outline-none focus:border-[#047857]"
+                className="glass-input min-h-11 w-full rounded-xl px-3 text-sm tabular-nums text-slate-900 outline-none"
               />
-              <p className="mt-1 text-xs tabular-nums text-[#64748B]">
+              <p className="mt-1 text-xs tabular-nums text-slate-600">
                 {formatRupiah(maxHarga)}
               </p>
             </div>
@@ -204,7 +204,7 @@ export default function FilterModal({
               onChange={(e) =>
                 setMinHarga(Math.min(Number(e.target.value), maxHarga))
               }
-              className="w-full accent-[#047857]"
+              className="w-full accent-emerald-600"
             />
             <input
               aria-label="Slider harga maksimum"
@@ -216,29 +216,29 @@ export default function FilterModal({
               onChange={(e) =>
                 setMaxHarga(Math.max(Number(e.target.value), minHarga))
               }
-              className="w-full accent-[#047857]"
+              className="w-full accent-emerald-600"
             />
           </div>
         </section>
 
         {/* KETERSEDIAAN */}
         <section>
-          <label className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
-            <span className="text-sm font-semibold text-[#0F172A]">
+          <label className="glass-pill flex min-h-11 cursor-pointer items-center justify-between rounded-xl px-4 py-2.5">
+            <span className="text-sm font-semibold text-slate-900">
               Hanya tampilkan kost dengan kamar tersedia
             </span>
             <input
               type="checkbox"
               checked={onlyAvailable}
               onChange={(e) => setOnlyAvailable(e.target.checked)}
-              className="h-5 w-5 accent-[#047857]"
+              className="h-5 w-5 accent-emerald-600"
             />
           </label>
         </section>
 
         {/* FASILITAS */}
         <section>
-          <h3 className="mb-3 text-sm font-bold text-[#0F172A]">Fasilitas</h3>
+          <h3 className="mb-3 text-sm font-bold text-slate-900">Fasilitas</h3>
           <div className="flex flex-wrap gap-2">
             {facilities.map((item) => (
               <Chip
@@ -254,11 +254,11 @@ export default function FilterModal({
 
         {/* SORT */}
         <section>
-          <h3 className="mb-3 text-sm font-bold text-[#0F172A]">Urutkan</h3>
+          <h3 className="mb-3 text-sm font-bold text-slate-900">Urutkan</h3>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#047857]"
+            className="glass-input min-h-11 w-full rounded-xl px-3 text-sm text-slate-900 outline-none"
           >
             <option value="Prioritas Verified">
               Prioritas KlikKost Verified (Rekomendasi)
@@ -270,7 +270,7 @@ export default function FilterModal({
           </select>
         </section>
 
-        <div className="flex gap-3 border-t border-[#E2E8F0] pt-4">
+        <div className="flex gap-3 border-t border-slate-200/70 pt-4">
           <Button variant="outline" onClick={reset} className="min-w-24">
             Reset
           </Button>

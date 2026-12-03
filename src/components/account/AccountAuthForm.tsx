@@ -2,153 +2,311 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  MapPin,
+  Phone,
+  ShieldCheck,
+} from "lucide-react";
+import BrandLogo from "@/components/ui/BrandLogo";
 
-type Props = {
-  mode: "login" | "register";
-};
+export interface AccountAuthFormProps {
+  mode?: "login" | "register";
+}
 
-export default function AccountAuthForm({ mode }: Props) {
+export default function AccountAuthForm({
+  mode = "login",
+}: AccountAuthFormProps) {
   const router = useRouter();
   const isRegister = mode === "register";
-  const [name, setName] = useState("");
+
+  const [fullName, setFullName] = useState("");
+  const [phoneWhatsApp, setPhoneWhatsApp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const response = await fetch(
-        isRegister ? "/api/auth/register" : "/api/auth/login",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            isRegister ? { name, email, password } : { email, password }
-          ),
-        }
+    setErrorMessage(null);
+
+    if (
+      !email.trim() ||
+      !password.trim() ||
+      (isRegister && (!fullName.trim() || !phoneWhatsApp.trim()))
+    ) {
+      setErrorMessage(
+        isRegister
+          ? "Mohon lengkapi nama lengkap, nomor WhatsApp, email, dan kata sandi."
+          : "Lengkapi email dan kata sandi terlebih dahulu."
       );
-      const data: unknown = await response.json();
+      return;
+    }
+
+    if (isRegister && password.length < 8) {
+      setErrorMessage("Kata sandi minimal 8 karakter.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const endpoint = isRegister ? "/api/auth/register" : "/api/auth/login";
+      const payload = isRegister
+        ? {
+            fullName: fullName.trim(),
+            phoneWhatsApp: phoneWhatsApp.trim(),
+            email: email.trim(),
+            password,
+          }
+        : { email: email.trim(), password };
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        message?: string;
+        redirectTo?: string;
+        user?: { role?: string };
+      } | null;
+
       if (!response.ok) {
-        const message =
-          data &&
-          typeof data === "object" &&
-          "message" in data &&
-          typeof data.message === "string"
-            ? data.message
-            : "Permintaan tidak dapat diproses.";
-        setError(message);
+        setErrorMessage(
+          data?.message ||
+            (isRegister
+              ? "Pendaftaran akun Pemilik Kost gagal."
+              : "Email atau kata sandi salah.")
+        );
         return;
       }
-      router.replace("/akun");
+
+      const target =
+        data?.redirectTo ||
+        (data?.user?.role === "ADMIN" ? "/admin" : "/akun");
+      router.push(target);
       router.refresh();
     } catch {
-      setError("Terjadi gangguan jaringan. Silakan coba lagi.");
+      setErrorMessage("Koneksi bermasalah. Silakan coba lagi.");
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   }
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[#F8FAFC] px-4 py-10">
-      <section className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8">
-        <Link
-          href="/"
-          className="text-sm font-semibold text-[#047857] hover:underline"
-        >
-          KlikKost
-        </Link>
-        <h1 className="mt-5 font-heading text-2xl font-extrabold text-[#0F172A]">
-          {isRegister ? "Daftar Pemilik Kost" : "Masuk ke Akun"}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-[#64748B]">
-          {isRegister
-            ? "Buat akun Pemilik Kost untuk mulai menggunakan layanan KlikKost."
-            : "Masuk menggunakan email dan kata sandi akun Pemilik Kost."}
-        </p>
+    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:px-6">
+      <div className="mx-auto w-full max-w-md">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="glass-pill inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
+          >
+            <ArrowLeft size={14} />
+            Beranda
+          </Link>
+          <Link
+            href="/peta"
+            className="glass-pill inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-emerald-700"
+          >
+            <MapPin size={13} />
+            Peta UNNES
+          </Link>
+        </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {error && (
+        <section className="glass-elevated rounded-3xl p-6 sm:p-8">
+          <div className="flex flex-col items-center text-center">
+            <BrandLogo size="lg" centered href="/" />
+            <h1 className="mt-5 font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+              {isRegister ? "Daftar Mitra Pemilik Kost" : "Masuk Akun KlikKost"}
+            </h1>
+            <p className="mt-1.5 text-sm leading-6 text-slate-600">
+              {isRegister
+                ? "Daftarkan akun Pemilik Kost untuk mengelola listing & verifikasi KlikKost."
+                : "Masuk sebagai Pemilik Kost atau Admin KlikKost dengan akun terdaftar."}
+            </p>
+          </div>
+
+          {errorMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"
+              className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-300/80 bg-rose-50/90 px-3.5 py-3 text-xs font-medium leading-5 text-rose-800 backdrop-blur-md"
             >
-              {error}
+              <AlertTriangle
+                size={16}
+                className="mt-0.5 shrink-0 text-rose-600"
+              />
+              <span>{errorMessage}</span>
             </div>
           )}
-          {isRegister && (
-            <label className="block text-sm font-semibold text-[#0F172A]">
-              Nama
-              <input
-                required
-                maxLength={100}
-                autoComplete="name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#E2E8F0] px-4 font-normal outline-none focus:border-[#047857]"
-              />
-            </label>
-          )}
-          <label className="block text-sm font-semibold text-[#0F172A]">
-            Email
-            <input
-              required
-              type="email"
-              maxLength={254}
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-2 min-h-12 w-full rounded-xl border border-[#E2E8F0] px-4 font-normal outline-none focus:border-[#047857]"
-            />
-          </label>
-          <label className="block text-sm font-semibold text-[#0F172A]">
-            Kata sandi
-            <input
-              required
-              type="password"
-              minLength={8}
-              maxLength={72}
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 min-h-12 w-full rounded-xl border border-[#E2E8F0] px-4 font-normal outline-none focus:border-[#047857]"
-            />
-            {isRegister && (
-              <span className="mt-1 block text-xs font-normal text-[#64748B]">
-                Gunakan minimal 8 karakter.
-              </span>
-            )}
-          </label>
-          <button
-            type="submit"
-            disabled={loading}
-            className="min-h-12 w-full rounded-xl bg-[#047857] px-4 text-sm font-bold text-white transition-colors hover:bg-[#065F46] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading
-              ? "Memproses..."
-              : isRegister
-                ? "Daftar sebagai Pemilik Kost"
-                : "Masuk"}
-          </button>
-        </form>
 
-        <p className="mt-5 text-center text-sm text-[#64748B]">
-          {isRegister ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
-          <Link
-            href={isRegister ? "/akun/masuk" : "/akun/daftar"}
-            className="font-semibold text-[#047857] hover:underline"
-          >
-            {isRegister ? "Masuk" : "Daftar Pemilik Kost"}
-          </Link>
-        </p>
-        <p className="mt-4 text-center text-xs text-[#64748B]">
-          Admin masuk melalui halaman admin.
-        </p>
-      </section>
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {isRegister && (
+              <>
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="mb-1.5 block text-xs font-semibold text-slate-900"
+                  >
+                    Nama lengkap
+                  </label>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    maxLength={100}
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    placeholder="Nama pemilik atau pengelola kost"
+                    className="glass-input h-11 w-full rounded-xl px-3.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-whatsapp"
+                    className="mb-1.5 block text-xs font-semibold text-slate-900"
+                  >
+                    Nomor WhatsApp aktif
+                  </label>
+                  <div className="relative">
+                    <Phone
+                      size={15}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="auth-whatsapp"
+                      type="tel"
+                      autoComplete="tel"
+                      required
+                      value={phoneWhatsApp}
+                      onChange={(event) => setPhoneWhatsApp(event.target.value)}
+                      placeholder="6281234567890 atau 0812..."
+                      className="glass-input h-11 w-full rounded-xl pl-10 pr-3.5 text-sm tabular-nums text-slate-900 outline-none placeholder:text-slate-400"
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-600">
+                    Dipakai calon penghuni untuk menghubungi Anda dan verifikasi Admin.
+                  </p>
+                </div>
+              </>
+            )}
+
+            <div>
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 block text-xs font-semibold text-slate-900"
+              >
+                Email
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nama@email.com"
+                className="glass-input h-11 w-full rounded-xl px-3.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="auth-password"
+                className="mb-1.5 block text-xs font-semibold text-slate-900"
+              >
+                Kata sandi
+              </label>
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={isRegister ? "new-password" : "current-password"}
+                  required
+                  minLength={isRegister ? 8 : undefined}
+                  maxLength={72}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Masukkan kata sandi"
+                  className="glass-input h-11 w-full rounded-xl pl-3.5 pr-11 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword
+                      ? "Sembunyikan kata sandi"
+                      : "Tampilkan kata sandi"
+                  }
+                  className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-xl text-slate-500 transition-colors hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {isRegister && (
+                <p className="mt-1.5 text-[11px] text-slate-600">
+                  Gunakan minimal 8 karakter. Akun baru akan ditinjau Admin sebelum publikasi.
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white focus-visible:ring-2 focus-visible:ring-emerald-500/40 active:scale-[0.97] active:text-white disabled:transform-none disabled:cursor-not-allowed disabled:bg-slate-200/80 disabled:text-slate-400 disabled:shadow-none"
+            >
+              {isSubmitting && <Loader2 size={16} className="animate-spin" />}
+              <span>
+                {isSubmitting
+                  ? isRegister
+                    ? "Mendaftarkan..."
+                    : "Memverifikasi..."
+                  : isRegister
+                  ? "Daftar Pemilik Kost"
+                  : "Masuk"}
+              </span>
+            </button>
+          </form>
+
+          <div className="mt-6 space-y-2.5 border-t border-slate-200/70 pt-5 text-center text-xs text-slate-600">
+            {isRegister ? (
+              <p>
+                Sudah punya akun?{" "}
+                <Link
+                  href="/akun/masuk"
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  Masuk sekarang
+                </Link>
+              </p>
+            ) : (
+              <p>
+                Belum punya akun Pemilik Kost?{" "}
+                <Link
+                  href="/akun/daftar"
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  Daftar Mitra Pemilik Kost
+                </Link>
+              </p>
+            )}
+            <p className="inline-flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+              <ShieldCheck size={13} className="text-emerald-700" />
+              Admin &amp; Pemilik Kost masuk melalui halaman ini
+            </p>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }

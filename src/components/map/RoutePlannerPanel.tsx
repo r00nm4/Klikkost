@@ -37,26 +37,26 @@ export default function RoutePlannerPanel({
   planner: RoutePlannerState;
 }) {
   return (
-    <section className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+    <section className="glass-card rounded-2xl p-4">
       <div className="flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#047857]">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-50/90 text-emerald-700">
           <Navigation size={16} />
         </span>
         <div className="min-w-0">
-          <h2 className="font-heading text-sm font-bold text-[#0F172A]">Rute ke kampus</h2>
-          <p className="truncate text-xs text-[#64748B]">
+          <h2 className="font-heading text-sm font-bold text-slate-900">Rute ke kampus</h2>
+          <p className="truncate text-xs text-slate-600">
             Dari {planner.originMode === "location" ? "lokasi saya" : kostName}
           </p>
         </div>
       </div>
 
       <label className="mt-3 block">
-        <span className="mb-1.5 block text-xs font-semibold text-[#475569]">Tujuan kampus</span>
+        <span className="mb-1.5 block text-xs font-semibold text-slate-700">Tujuan kampus</span>
         <select
           value={planner.destinationId}
           onChange={(event) => planner.setDestinationId(event.target.value)}
           disabled={!landmarks.length}
-          className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#047857] disabled:bg-slate-50"
+          className="glass-input h-10 w-full rounded-xl px-3 text-sm text-slate-900 outline-none disabled:bg-slate-100/70"
         >
           {!landmarks.length && <option value="">Tujuan kampus belum tersedia</option>}
           {landmarks.map((landmark) => (

@@ -1,222 +1,238 @@
 import Link from "next/link";
-import { Check, DoorOpen, Hourglass, Smile } from "lucide-react";
-import { VerificationStatus } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import {
+  Building2,
+  ClipboardCheck,
+  MessageCircle,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+} from "lucide-react";
+import { getAdminOverviewData } from "@/lib/adminQueries";
+import {
+  PendingOwnersQuickCard,
   QuickApprovalList,
   RoomAvailabilityProgressCard,
   SubmissionTrendCard,
+  TopClickedKostsCard,
 } from "./AdminOverviewClient";
 
 export const dynamic = "force-dynamic";
 
-function buildTrendSeries(dates: Date[], days: number) {
-  const formatterKey = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-  });
-  const formatterLabel = new Intl.DateTimeFormat("id-ID", {
-    weekday: days <= 7 ? "short" : undefined,
-    day: days > 7 ? "numeric" : undefined,
-    month: days > 7 ? "short" : undefined,
-    timeZone: "Asia/Jakarta",
-  });
-
-  const countsByDay = new Map<string, number>();
-  for (const date of dates) {
-    const key = formatterKey.format(date);
-    countsByDay.set(key, (countsByDay.get(key) ?? 0) + 1);
-  }
-
-  const now = new Date();
-  const series: { label: string; count: number }[] = [];
-
-  for (let offset = days - 1; offset >= 0; offset--) {
-    const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
-    const key = formatterKey.format(d);
-    const rawLabel = formatterLabel.format(d);
-    const label = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
-    series.push({
-      label,
-      count: countsByDay.get(key) ?? 0,
-    });
-  }
-
-  return series;
-}
-
 export default async function AdminPage() {
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-  const [
-    pendingCount,
-    verifiedActiveCount,
-    regularActiveCount,
-    ownerCount,
-    availableRooms,
-    pendingKosts,
+  const {
+    totalKostCount,
+    verifiedCount,
+    regularCount,
+    pendingOwnerCount,
+    pendingReviewCount,
+    totalWaClicks,
+    waClicks7d,
+    totalVerifiedClicks,
+    verifiedClicks7d,
+    totalDetailViews,
+    topClickedKosts,
+    pendingOwners,
+    pendingReviewKosts,
     topRooms,
-    recentKostDates,
-  ] = await Promise.all([
-    prisma.kost.count({ where: { verificationStatus: VerificationStatus.PENDING } }),
-    prisma.kost.count({
-      where: { isActive: true, verificationStatus: VerificationStatus.VERIFIED },
-    }),
-    prisma.kost.count({
-      where: {
-        isActive: true,
-        verificationStatus: { not: VerificationStatus.VERIFIED },
-      },
-    }),
-    prisma.user.count({ where: { role: "OWNER" } }),
-    prisma.roomType.aggregate({
-      where: { kost: { isActive: true } },
-      _sum: { availableRooms: true },
-    }),
-    prisma.kost.findMany({
-      where: { verificationStatus: VerificationStatus.PENDING },
-      orderBy: { createdAt: "desc" },
-      take: 4,
-      select: {
-        id: true,
-        name: true,
-        ownerName: true,
-        area: true,
-        createdAt: true,
-      },
-    }),
-    prisma.roomType.findMany({
-      where: { availableRooms: { gt: 0 }, kost: { isActive: true } },
-      orderBy: [{ availableRooms: "desc" }, { kost: { name: "asc" } }],
-      take: 4,
-      select: {
-        id: true,
-        name: true,
-        availableRooms: true,
-        totalRooms: true,
-        kost: { select: { name: true, area: true } },
-      },
-    }),
-    prisma.kost.findMany({
-      where: { createdAt: { gte: thirtyDaysAgo } },
-      select: { createdAt: true },
-    }),
-  ]);
+    series7,
+    series30,
+  } = await getAdminOverviewData();
 
-  const totalActiveKost = verifiedActiveCount + regularActiveCount;
   const verifiedPct =
-    totalActiveKost > 0
-      ? Math.round((verifiedActiveCount / totalActiveKost) * 100)
-      : 0;
-  const regularPct = totalActiveKost > 0 ? 100 - verifiedPct : 0;
+    totalKostCount > 0 ? Math.round((verifiedCount / totalKostCount) * 100) : 0;
+  const regularPct = totalKostCount > 0 ? 100 - verifiedPct : 0;
 
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
   const verifiedStroke = (verifiedPct / 100) * circumference;
 
-  const dates = recentKostDates.map((item) => item.createdAt);
-  const series7 = buildTrendSeries(dates, 7);
-  const series30 = buildTrendSeries(dates, 30);
-
   const cards = [
     {
-      label: "Menunggu persetujuan",
-      value: pendingCount,
-      detail: "kost berstatus Pending",
-      icon: Hourglass,
-      iconClass: "bg-[#FFFBEB] text-[#D97706]",
+      label: "Total Kost Terdaftar",
+      value: totalKostCount,
+      detail: `${verifiedCount} Verified · ${regularCount} Reguler`,
+      icon: Building2,
+      iconClass: "border-emerald-500/25 bg-emerald-50/90 text-emerald-700",
     },
     {
-      label: "Kost aktif",
-      value: totalActiveKost,
-      detail: `${verifiedActiveCount} Verified · ${regularActiveCount} Reguler`,
-      icon: Check,
-      iconClass: "bg-[#ECFDF5] text-[#047857]",
+      label: "KlikKost Verified",
+      value: verifiedCount,
+      detail: `${verifiedPct}% dari seluruh listing`,
+      icon: ShieldCheck,
+      iconClass: "border-emerald-500/35 bg-emerald-600 text-white",
     },
     {
-      label: "Kamar tersedia",
-      value: availableRooms._sum.availableRooms ?? 0,
-      detail: "di seluruh kost aktif",
-      icon: DoorOpen,
-      iconClass: "bg-sky-50 text-sky-700",
+      label: "Pemilik Menunggu Verifikasi",
+      value: pendingOwnerCount,
+      detail: "akun owner berstatus PENDING",
+      icon: UserCheck,
+      iconClass: "border-amber-300/70 bg-amber-50/90 text-amber-700",
     },
     {
-      label: "Akun pemilik",
-      value: ownerCount,
-      detail: "pengguna dengan role Owner",
-      icon: Smile,
-      iconClass: "bg-violet-50 text-violet-700",
+      label: "Listing Menunggu Review",
+      value: pendingReviewCount,
+      detail: "status PENDING_REVIEW",
+      icon: ClipboardCheck,
+      iconClass: "border-sky-300/70 bg-sky-50/90 text-sky-700",
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* BANNER UTAMA HIJAU KLIKKOST */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#047857] via-[#059669] to-[#16A34A] px-6 py-6 text-white shadow-2xs sm:px-8 sm:py-7">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-white/10"
-        />
-        <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      {/* BANNER UTAMA */}
+      <section className="glass-elevated glass-verified relative overflow-hidden rounded-3xl p-6 sm:p-7">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
-              {pendingCount > 0
-                ? `${pendingCount} pengajuan kost menunggu keputusan Anda`
-                : "Semua pengajuan kost sudah ditinjau"}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-50/90 px-3 py-1 text-xs font-bold text-emerald-700">
+              <ShieldCheck size={14} />
+              Pusat Kendali KlikKost
+            </span>
+            <h2 className="mt-3 font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+              {pendingOwnerCount > 0 || pendingReviewCount > 0
+                ? `${pendingOwnerCount} pemilik kost & ${pendingReviewCount} listing menunggu tinjauan`
+                : "Seluruh antrean verifikasi sudah tertangani"}
             </h2>
-            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-emerald-50/90 sm:text-sm">
-              {pendingCount > 0
-                ? "Tinjau pengajuan terbaru agar pemilik kost tidak menunggu terlalu lama dan data di peta tetap akurat."
-                : "Pantau ketersediaan kamar, inspeksi, dan aktivitas pemilik kost secara berkala."}
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Setujui akun pemilik kost baru, kelola publikasi listing reguler, dan terbitkan laporan inspeksi 4 pilar beserta video 360° untuk KlikKost Verified.
             </p>
           </div>
 
-          <Link
-            href="/admin/antrean"
-            style={{ backgroundColor: "#FFFFFF", color: "#047857" }}
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-2xl bg-white px-5 text-sm font-bold text-[#047857] shadow-2xs transition hover:bg-[#ECFDF5]"
-          >
-            <span style={{ color: "#047857" }}>Tinjau antrean</span>
-          </Link>
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              href="/admin/pemilik"
+              className="glass-pill kk-tactile inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-slate-900"
+            >
+              Verifikasi Pemilik ({pendingOwnerCount})
+            </Link>
+            <Link
+              href="/admin/inspeksi"
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white active:scale-[0.97] active:text-white"
+            >
+              Panel Inspeksi 4 Pilar
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* 4 KARTU KPI */}
-      <section
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-        aria-label="KPI admin"
-      >
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPI admin">
         {cards.map(({ label, value, detail, icon: Icon, iconClass }) => (
           <article
             key={label}
-            className="rounded-3xl border border-[#E2E8F0] bg-white p-5 shadow-2xs transition hover:border-[#A7F3D0]"
+            className="glass-card kk-animate-fade-in-up rounded-3xl p-5 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="text-sm font-medium text-[#475569]">{label}</p>
+              <p className="text-sm font-medium text-slate-600">{label}</p>
               <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${iconClass}`}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border ${iconClass}`}
               >
                 <Icon size={18} />
               </span>
             </div>
-            <p className="mt-3 font-heading text-3xl font-extrabold tabular-nums text-[#0F172A]">
+            <p className="mt-3 font-heading text-3xl font-extrabold tabular-nums text-slate-900">
               {value.toLocaleString("id-ID")}
             </p>
-            <p className="mt-1.5 text-xs text-[#64748B]">{detail}</p>
+            <p className="mt-1.5 text-xs text-slate-600">{detail}</p>
           </article>
         ))}
       </section>
 
-      {/* BARIS GRAFIK: TREN PENGAJUAN & DONUT KOMPOSISI */}
+      {/* KARTU STATISTIK KONVERSI & IKLAN */}
+      <section className="grid gap-4 md:grid-cols-2" aria-label="Statistik konversi leads dan iklan">
+        <article className="glass-card kk-animate-fade-in-up rounded-3xl p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Konversi Leads Langsung
+              </p>
+              <h2 className="mt-1 font-heading text-lg font-bold text-slate-900">
+                Total Klik WhatsApp
+              </h2>
+            </div>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm shadow-emerald-600/20">
+              <MessageCircle size={20} />
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3">
+            <p className="font-heading text-4xl font-extrabold tabular-nums text-slate-900">
+              {totalWaClicks.toLocaleString("id-ID")}
+            </p>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-50/90 px-3 py-1 text-xs font-bold tabular-nums text-emerald-700">
+              +{waClicks7d.toLocaleString("id-ID")} klik 7 hari terakhir
+            </span>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs text-slate-600">
+            <span>Indikator leads langsung mahasiswa ke WhatsApp pemilik kost</span>
+            <Link
+              href="/admin/pertanyaan"
+              className="shrink-0 font-bold text-emerald-700 hover:underline"
+            >
+              Log Leads →
+            </Link>
+          </div>
+        </article>
+
+        <article className="glass-card glass-verified kk-animate-fade-in-up rounded-3xl p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Performa Paket Berbayar
+              </p>
+              <h2 className="mt-1 font-heading text-lg font-bold text-slate-900">
+                Total Klik Listing Verified
+              </h2>
+            </div>
+            <span className="kk-verified-shimmer flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-50/90 text-emerald-700">
+              <Sparkles size={20} />
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3">
+            <p className="font-heading text-4xl font-extrabold tabular-nums text-slate-900">
+              {totalVerifiedClicks.toLocaleString("id-ID")}
+            </p>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-50/90 px-3 py-1 text-xs font-bold tabular-nums text-emerald-700">
+              +{verifiedClicks7d.toLocaleString("id-ID")} klik 7 hari terakhir
+            </span>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs text-slate-600">
+            <span>
+              Eksposur KlikKost Verified ·{" "}
+              <strong className="tabular-nums text-slate-900">
+                {totalDetailViews.toLocaleString("id-ID")}
+              </strong>{" "}
+              tampilan halaman detail
+            </span>
+            <Link
+              href="/admin/pertanyaan"
+              className="shrink-0 font-bold text-emerald-700 hover:underline"
+            >
+              Analitik →
+            </Link>
+          </div>
+        </article>
+      </section>
+
+      {/* VERIFIKASI PEMILIK & ANTREAN REVIEW */}
+      <div className="grid gap-6 xl:grid-cols-2">
+        <PendingOwnersQuickCard owners={pendingOwners} />
+        <QuickApprovalList items={pendingReviewKosts} />
+      </div>
+
+      {/* BARIS GRAFIK: TREN & KOMPOSISI */}
       <div className="grid gap-6 xl:grid-cols-[1.35fr_0.85fr]">
         <SubmissionTrendCard series7={series7} series30={series30} />
 
-        <section className="flex flex-col justify-between rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xs">
+        <section className="glass-card flex flex-col justify-between rounded-3xl p-6">
           <div>
-            <h2 className="font-heading text-lg font-bold text-[#0F172A]">
-              Komposisi kost aktif
+            <h2 className="font-heading text-lg font-bold text-slate-900">
+              Komposisi Tier Kost
             </h2>
-            <p className="mt-0.5 text-xs text-[#64748B]">
-              Verified dibanding Reguler
+            <p className="mt-0.5 text-xs text-slate-600">
+              KlikKost Verified dibanding Listing Reguler
             </p>
           </div>
 
@@ -237,7 +253,7 @@ export default async function AdminPage() {
                     cy="72"
                     r={radius}
                     fill="none"
-                    stroke="#047857"
+                    stroke="#059669"
                     strokeWidth="16"
                     strokeDasharray={`${verifiedStroke} ${circumference}`}
                     strokeLinecap="round"
@@ -245,35 +261,33 @@ export default async function AdminPage() {
                 )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-heading text-2xl font-extrabold tabular-nums text-[#0F172A]">
-                  {totalActiveKost.toLocaleString("id-ID")}
+                <span className="font-heading text-2xl font-extrabold tabular-nums text-slate-900">
+                  {totalKostCount.toLocaleString("id-ID")}
                 </span>
-                <span className="text-[11px] font-medium text-[#64748B]">
-                  kost aktif
+                <span className="text-[11px] font-medium text-slate-600">
+                  total kost
                 </span>
               </div>
             </div>
 
             <div className="flex-1 space-y-3">
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="inline-flex items-center gap-2 font-semibold text-[#0F172A]">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#047857]" />
+                <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
                   Verified
                 </span>
-                <span className="tabular-nums text-xs font-semibold text-[#64748B]">
-                  <strong className="text-[#0F172A]">{verifiedActiveCount}</strong>{" "}
-                  · {verifiedPct}%
+                <span className="tabular-nums text-xs font-semibold text-slate-600">
+                  <strong className="text-slate-900">{verifiedCount}</strong> · {verifiedPct}%
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-2 text-sm">
-                <span className="inline-flex items-center gap-2 font-semibold text-[#0F172A]">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#E2E8F0]" />
+                <span className="inline-flex items-center gap-2 font-semibold text-slate-900">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-slate-200" />
                   Reguler
                 </span>
-                <span className="tabular-nums text-xs font-semibold text-[#64748B]">
-                  <strong className="text-[#0F172A]">{regularActiveCount}</strong>{" "}
-                  · {regularPct}%
+                <span className="tabular-nums text-xs font-semibold text-slate-600">
+                  <strong className="text-slate-900">{regularCount}</strong> · {regularPct}%
                 </span>
               </div>
             </div>
@@ -281,28 +295,10 @@ export default async function AdminPage() {
         </section>
       </div>
 
-      {/* BARIS BAWAH: ANTREAN PERSETUJUAN & KETERSEDIAAN KAMAR */}
-      <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-        <QuickApprovalList
-          items={pendingKosts.map((item) => ({
-            id: item.id,
-            name: item.name,
-            ownerName: item.ownerName,
-            area: item.area,
-            createdAt: item.createdAt.toISOString(),
-          }))}
-        />
-
-        <RoomAvailabilityProgressCard
-          rooms={topRooms.map((room) => ({
-            id: room.id,
-            name: room.name,
-            availableRooms: room.availableRooms,
-            totalRooms: room.totalRooms,
-            kostName: room.kost.name,
-            area: room.kost.area,
-          }))}
-        />
+      {/* TOP 5 KOST & KETERSEDIAAN KAMAR */}
+      <div className="grid gap-6 xl:grid-cols-2">
+        <TopClickedKostsCard items={topClickedKosts} />
+        <RoomAvailabilityProgressCard rooms={topRooms} />
       </div>
     </div>
   );

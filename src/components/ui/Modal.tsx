@@ -113,7 +113,7 @@ export default function Modal({
     <div
       data-state={open ? "open" : "closed"}
       aria-hidden={!open}
-      className="kk-modal-backdrop fixed inset-0 z-[100] flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm md:items-center md:p-4"
+      className="kk-modal-backdrop fixed inset-0 z-[100] flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-md md:items-center md:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) handleClose();
       }}
@@ -129,16 +129,22 @@ export default function Modal({
         inert={!open}
         onKeyDown={handleDialogKeyDown}
         data-state={open ? "open" : "closed"}
-        className={`kk-modal-panel max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-[var(--shadow-overlay)] md:rounded-2xl ${className}`}
+        className={`kk-modal-panel max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/80 bg-white/90 text-slate-900 shadow-[0_20px_60px_rgba(15,23,42,0.16)] backdrop-blur-2xl md:rounded-3xl ${className}`}
       >
-        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200/70 bg-white/85 px-5 py-4 backdrop-blur-xl sm:px-6">
           <div>
             {subtitle && (
-              <p id={subtitleId} className="text-xs font-semibold uppercase tracking-wider text-[#047857]">
+              <p
+                id={subtitleId}
+                className="text-xs font-bold uppercase tracking-wider text-emerald-700"
+              >
                 {subtitle}
               </p>
             )}
-            <h2 id={titleId} className="mt-0.5 text-lg font-bold text-[#0F172A] sm:text-xl">
+            <h2
+              id={titleId}
+              className="mt-0.5 font-heading text-lg font-bold text-slate-900 sm:text-xl"
+            >
               {title}
             </h2>
           </div>
@@ -146,9 +152,9 @@ export default function Modal({
             type="button"
             onClick={handleClose}
             aria-label="Tutup dialog"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#64748B] transition-[color,background-color,border-color,box-shadow,transform] duration-200 hover:bg-slate-50 hover:text-[#0F172A] focus-visible:ring-2 focus-visible:ring-emerald-700/20"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/75 text-slate-600 backdrop-blur-md transition-all hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-emerald-600/25"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </header>
         <div className="p-5 sm:p-6">{children}</div>

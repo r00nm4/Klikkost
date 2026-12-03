@@ -13,10 +13,10 @@ export default function Chip({
   onClick,
   className = "",
 }: ChipProps) {
-  const classes = `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-emerald-700/20 ${
+  const classes = `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-sm transition-all duration-200 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-emerald-600/25 ${
     selected
-      ? "border-[#047857] bg-[#ECFDF5] text-[#047857] font-semibold"
-      : "border-[#E2E8F0] bg-white text-[#475569] hover:border-slate-300 hover:text-[#0F172A]"
+      ? "border-emerald-600 bg-emerald-600 font-semibold text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+      : "glass-pill font-medium text-slate-700 hover:border-slate-300 hover:text-slate-900"
   } ${className}`;
 
   if (!onClick) {

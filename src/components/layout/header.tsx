@@ -7,11 +7,11 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
-  MapPin,
   Plus,
   UserPlus,
   UserRound,
 } from "lucide-react";
+import BrandLogo from "@/components/ui/BrandLogo";
 import { useSavedStore } from "@/store/savedStore";
 import { useContactStore } from "@/store/contactStore";
 import { PartnershipModal } from "@/components/kost/PartnershipSection";
@@ -35,7 +35,7 @@ const roleLabel: Record<string, string> = {
 };
 
 const menuItemClass =
-  "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC]";
+  "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-slate-900 transition-colors hover:bg-white/80";
 
 export default function Header() {
   const pathname = usePathname();
@@ -86,11 +86,7 @@ export default function Header() {
   async function handleLogout() {
     setMenuOpen(false);
     try {
-      if (user?.role === "ADMIN") {
-        await fetch("/api/admin/auth", { method: "DELETE" });
-      } else {
-        await fetch("/api/auth/logout", { method: "POST" });
-      }
+      await fetch("/api/auth/logout", { method: "POST" });
     } finally {
       setUser(null);
       router.push("/");
@@ -100,25 +96,13 @@ export default function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/60 bg-white/80 backdrop-blur-xl shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-[#ECFDF5] text-[#047857]">
-              <MapPin size={20} strokeWidth={2} />
-            </div>
-            <div>
-              <p className="font-heading text-lg font-extrabold leading-none text-[#0F172A]">
-                Klik<span className="text-[#047857]">Kost</span>
-              </p>
-              <p className="mt-1 hidden text-[10px] font-semibold tracking-wider text-[#64748B] sm:block">
-                DIREKTORI KOST SEKITAR UNNES
-              </p>
-            </div>
-          </Link>
+          <BrandLogo size="md" />
 
           <nav
             aria-label="Navigasi utama"
-            className="hidden items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1 md:flex"
+            className="hidden items-center gap-1 rounded-full border border-white/80 bg-white/60 p-1 shadow-xs backdrop-blur-md md:flex"
           >
             {navigation.map(({ href, label }) => {
               const active =
@@ -135,15 +119,21 @@ export default function Header() {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-colors ${
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
                     active
-                      ? "bg-[#ECFDF5] text-[#047857]"
-                      : "text-[#475569] hover:bg-white hover:text-[#0F172A]"
+                      ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                      : "text-slate-600 hover:bg-white/90 hover:text-slate-900"
                   }`}
                 >
                   {label}
                   {badgeCount > 0 && (
-                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#047857] px-1.5 text-[10px] font-bold tabular-nums text-white">
+                    <span
+                      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                        active
+                          ? "bg-white/25 text-white"
+                          : "bg-emerald-600 text-white"
+                      }`}
+                    >
                       {badgeCount}
                     </span>
                   )}
@@ -159,30 +149,30 @@ export default function Header() {
               aria-label="Menu akun"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-[#ECFDF5] text-[#047857] transition-colors hover:bg-emerald-100"
+              className="glass-pill relative inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-800 hover:text-emerald-700"
             >
-              <UserRound size={20} strokeWidth={2.2} />
+              <UserRound size={20} strokeWidth={2.1} />
               {user && (
-                <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#047857]" />
+                <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-600" />
               )}
             </button>
 
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-[#E2E8F0] bg-white p-2 shadow-lg"
+                className="glass-elevated absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl p-2"
               >
                 {user ? (
                   <>
                     <div className="px-3 pb-2 pt-1.5">
-                      <p className="truncate text-sm font-bold text-[#0F172A]">
+                      <p className="truncate text-sm font-bold text-slate-900">
                         {user.name}
                       </p>
-                      <span className="mt-1 inline-flex rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">
+                      <span className="mt-1 inline-flex rounded-full border border-emerald-500/25 bg-emerald-50/90 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
                         {roleLabel[user.role] ?? user.role}
                       </span>
                     </div>
-                    <div className="my-1 h-px bg-[#E2E8F0]" />
+                    <div className="my-1 h-px bg-slate-200/70" />
                     {user.role === "ADMIN" ? (
                       <Link
                         href="/admin"
@@ -190,7 +180,7 @@ export default function Header() {
                         onClick={() => setMenuOpen(false)}
                         className={menuItemClass}
                       >
-                        <LayoutDashboard size={16} className="text-[#475569]" />
+                        <LayoutDashboard size={16} className="text-slate-600" />
                         Dashboard Admin
                       </Link>
                     ) : (
@@ -200,7 +190,7 @@ export default function Header() {
                         onClick={() => setMenuOpen(false)}
                         className={menuItemClass}
                       >
-                        <UserRound size={16} className="text-[#475569]" />
+                        <UserRound size={16} className="text-slate-600" />
                         Akun Saya
                       </Link>
                     )}
@@ -213,8 +203,8 @@ export default function Header() {
                       onClick={() => setMenuOpen(false)}
                       className={menuItemClass}
                     >
-                      <LogIn size={16} className="text-[#475569]" />
-                      Masuk
+                      <LogIn size={16} className="text-slate-600" />
+                      Masuk Pemilik Kost
                     </Link>
                     <Link
                       href="/akun/daftar"
@@ -222,15 +212,15 @@ export default function Header() {
                       onClick={() => setMenuOpen(false)}
                       className={menuItemClass}
                     >
-                      <UserPlus size={16} className="text-[#475569]" />
-                      Daftar
+                      <UserPlus size={16} className="text-slate-600" />
+                      Daftar Pemilik Kost
                     </Link>
                   </>
                 )}
 
                 {user?.role !== "ADMIN" && (
                   <>
-                    <div className="my-1 h-px bg-[#E2E8F0]" />
+                    <div className="my-1 h-px bg-slate-200/70" />
                     <button
                       type="button"
                       role="menuitem"
@@ -238,7 +228,7 @@ export default function Header() {
                         setMenuOpen(false);
                         setOwnerOpen(true);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-[#ECFDF5] px-3 text-left text-sm font-semibold text-[#047857] transition-colors hover:bg-emerald-100"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-50/85 px-3 text-left text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100/90"
                     >
                       <Plus size={16} strokeWidth={2.4} />
                       Mitra Pemilik Kost
@@ -248,14 +238,14 @@ export default function Header() {
 
                 {user && (
                   <>
-                    <div className="my-1 h-px bg-[#E2E8F0]" />
+                    <div className="my-1 h-px bg-slate-200/70" />
                     <button
                       type="button"
                       role="menuitem"
                       onClick={handleLogout}
                       className={menuItemClass}
                     >
-                      <LogOut size={16} className="text-[#475569]" />
+                      <LogOut size={16} className="text-slate-600" />
                       Keluar
                     </button>
                   </>

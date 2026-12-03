@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPinned } from "lucide-react";
+import { Check, MapPinned } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { TravelMode } from "@/app/api/route/routeHelpers";
 import type { PoiCategory } from "@/types/map";
@@ -26,7 +26,7 @@ interface LegendEntry {
   color: string;
   borderColor?: string;
   icon?: LucideIcon;
-  symbol?: "dot" | "line" | "dashed-line" | "pill";
+  symbol?: "dot" | "line" | "dashed-line" | "pill" | "verified-pill";
   pillText?: string;
   pillClassName?: string;
 }
@@ -53,7 +53,8 @@ export default function MapLegend({
             color: "#0F172A",
             symbol: "pill" as const,
             pillText: "Rp",
-            pillClassName: "border border-[#E2E8F0] bg-white text-[#0F172A]",
+            pillClassName:
+              "border border-slate-700 bg-white/95 text-slate-900",
           },
         ]
       : []),
@@ -61,11 +62,8 @@ export default function MapLegend({
       ? [
           {
             label: "Kost Verified",
-            color: "#047857",
-            symbol: "pill" as const,
-            pillText: "✓ Rp",
-            pillClassName:
-              "border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]",
+            color: "#059669",
+            symbol: "verified-pill" as const,
           },
         ]
       : []),
@@ -77,7 +75,7 @@ export default function MapLegend({
             symbol: "pill" as const,
             pillText: "Rp",
             pillClassName:
-              "border border-[#0F172A] bg-[#0F172A] text-white",
+              "border border-slate-900 bg-slate-900 text-white",
           },
         ]
       : []),
@@ -89,7 +87,7 @@ export default function MapLegend({
             symbol: "pill" as const,
             pillText: "2+",
             pillClassName:
-              "border-2 border-[#047857] bg-[#0F172A] text-white",
+              "border border-emerald-700 bg-slate-900 text-white",
           },
         ]
       : []),
@@ -153,11 +151,11 @@ export default function MapLegend({
 
   return (
     <details
-      className={`pointer-events-auto absolute right-3 z-20 w-56 max-w-[calc(100vw-1.5rem)] rounded-xl border border-[#E2E8F0] bg-white/95 text-[#0F172A] shadow-md backdrop-blur-xs ${
+      className={`glass-elevated kk-legend-details pointer-events-auto absolute right-3 z-20 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl text-slate-900 ${
         placement === "below-filters" ? "top-17 lg:top-3" : "top-3"
       }`}
     >
-      <summary className="flex min-h-10 list-none cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-xs font-semibold">
+      <summary className="flex min-h-10 list-none cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-xs font-semibold transition-colors hover:bg-white/40">
         <span className="inline-flex items-center gap-2">
           <MapPinned size={15} className="text-[#047857]" aria-hidden="true" />
           Legenda peta
@@ -166,23 +164,28 @@ export default function MapLegend({
           {entries.length}
         </span>
       </summary>
-      <ul className="max-h-56 space-y-2 overflow-y-auto border-t border-[#E2E8F0] px-3 py-2.5 text-xs">
+      <ul className="kk-legend-panel max-h-56 space-y-2 overflow-y-auto border-t border-[#E2E8F0] px-3 py-2.5 text-xs">
         {entries.map((entry) => {
           const Icon = entry.icon;
           return (
             <li
               key={entry.label}
-              className="flex min-h-5 items-center gap-2.5 text-[#475569]"
+              className="flex min-h-6 items-center gap-2.5 text-[#475569]"
             >
               <span
-                className="flex w-8 shrink-0 items-center justify-center"
+                className="flex w-14 shrink-0 items-center justify-center"
                 aria-hidden="true"
               >
                 {Icon ? (
                   <Icon size={15} color={entry.color} />
+                ) : entry.symbol === "verified-pill" ? (
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold leading-tight text-white shadow-2xs">
+                    <Check size={11} strokeWidth={2.8} className="shrink-0" />
+                    <span>Rp</span>
+                  </span>
                 ) : entry.symbol === "pill" ? (
                   <span
-                    className={`inline-flex min-w-8 items-center justify-center rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none tabular-nums shadow-2xs ${entry.pillClassName ?? ""}`}
+                    className={`inline-flex items-center justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold leading-tight tabular-nums shadow-2xs ${entry.pillClassName ?? ""}`}
                   >
                     {entry.pillText}
                   </span>

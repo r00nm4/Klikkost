@@ -1,73 +1,217 @@
+import { loadEnvConfig } from "@next/env";
+loadEnvConfig(process.cwd());
+
+import { createClient } from "@supabase/supabase-js";
 import {
-  Role,
-  KostGender,
-  VerificationStatus,
   FacilityCategory,
-  NotificationType,
   InspectionCriterion,
+  KostArea,
+  KostGender,
+  KostTier,
+  OwnerVerificationStatus,
+  PublishStatus,
+  Role,
+  VerificationStatus,
 } from "@prisma/client";
 import { createPrismaClient } from "../src/lib/createPrismaClient";
+import { kostData } from "../src/lib/data/kost.mock";
 
 const prisma = createPrismaClient();
 
-/**
- * Menghitung jarak permukaan bumi (meter) menggunakan rumus Haversine.
- * Dikalikan faktor rute jalan 1.25 agar mendekati jarak tempuh riil di gang/jalan Sekaran.
- */
 function calculateDistanceMetrics(
   lat1: number,
   lon1: number,
   lat2: number,
   lon2: number
 ) {
-  const R = 6371000; // Radius bumi dalam meter
+  const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
-
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
-
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRad(lat1)) *
       Math.cos(toRad(lat2)) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
-
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const straightMeters = R * c;
-  const distanceMeters = Math.round(straightMeters * 1.25);
-
-  const walkMinutes = Math.max(1, Math.round(distanceMeters / 75)); // ~4.5 km/jam
-  const rideMinutes = Math.max(1, Math.round(distanceMeters / 350)); // ~21 km/jam area kampus
-
+  const distanceMeters = Math.round(R * c * 1.25);
+  const walkMinutes = Math.max(1, Math.round(distanceMeters / 75));
+  const rideMinutes = Math.max(1, Math.round(distanceMeters / 350));
   return { distanceMeters, walkMinutes, rideMinutes };
 }
 
+function mapGender(genderType: "Putra" | "Putri" | "Campur"): KostGender {
+  if (genderType === "Putra") return KostGender.PUTRA;
+  if (genderType === "Putri") return KostGender.PUTRI;
+  return KostGender.CAMPUR;
+}
+
+function mapArea(area: string): KostArea {
+  const normalized = area.trim().toUpperCase();
+  if (normalized === "SEKARAN") return KostArea.SEKARAN;
+  if (normalized === "BANARAN") return KostArea.BANARAN;
+  if (normalized === "PATEMON") return KostArea.PATEMON;
+  return KostArea.LAINNYA;
+}
+
+async function ensureSupabaseAuthUser(params: {
+  email: string;
+  password: string;
+  fullName: string;
+  role: Role;
+}): Promise<string | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) {
+    console.warn(
+      "Supabase env belum lengkap — melewati pembuatan user di Supabase Auth."
+    );
+    return null;
+  }
+
+  const supabase = createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: listData, error: listErr } = await supabase.auth.admin.listUsers({
+    page: 1,
+    perPage: 200,
+  });
+  if (listErr) {
+    console.warn("Gagal memeriksa user Supabase Auth:", listErr.message);
+    return null;
+  }
+
+  const existing = listData.users.find(
+    (u) => u.email?.toLowerCase() === params.email.toLowerCase()
+  );
+  if (existing) {
+    return existing.id;
+  }
+
+  const { data: created, error: createErr } =
+    await supabase.auth.admin.createUser({
+      email: params.email,
+      password: params.password,
+      email_confirm: true,
+      user_metadata: { fullName: params.fullName, role: params.role },
+    });
+
+  if (createErr || !created.user) {
+    console.warn(
+      `Gagal membuat user Supabase Auth (${params.email}):`,
+      createErr?.message
+    );
+    return null;
+  }
+
+  return created.user.id;
+}
+
+async function upsertUserAlignedWithAuth(params: {
+  email: string;
+  password: string;
+  fullName: string;
+  phoneWhatsApp: string;
+  role: Role;
+  verificationStatus: OwnerVerificationStatus;
+}) {
+  const authId = await ensureSupabaseAuthUser({
+    email: params.email,
+    password: params.password,
+    fullName: params.fullName,
+    role: params.role,
+  });
+
+  const existingByEmail = await prisma.user.findUnique({
+    where: { email: params.email },
+  });
+
+  if (existingByEmail && authId && existingByEmail.id !== authId) {
+    const newUser = await prisma.user.upsert({
+      where: { id: authId },
+      update: {
+        fullName: params.fullName,
+        phoneWhatsApp: params.phoneWhatsApp,
+        role: params.role,
+        verificationStatus: params.verificationStatus,
+      },
+      create: {
+        id: authId,
+        email: `${params.email}.migrating`,
+        fullName: params.fullName,
+        phoneWhatsApp: params.phoneWhatsApp,
+        role: params.role,
+        verificationStatus: params.verificationStatus,
+      },
+    });
+
+    await prisma.$transaction([
+      prisma.inspection.updateMany({
+        where: { inspectorId: existingByEmail.id },
+        data: { inspectorId: newUser.id },
+      }),
+      prisma.kost.updateMany({
+        where: { ownerId: existingByEmail.id },
+        data: { ownerId: newUser.id },
+      }),
+      prisma.review.deleteMany({ where: { userId: existingByEmail.id } }),
+      prisma.savedKost.deleteMany({ where: { userId: existingByEmail.id } }),
+      prisma.viewHistory.deleteMany({ where: { userId: existingByEmail.id } }),
+      prisma.notification.deleteMany({ where: { userId: existingByEmail.id } }),
+      prisma.user.delete({ where: { id: existingByEmail.id } }),
+      prisma.user.update({
+        where: { id: newUser.id },
+        data: { email: params.email },
+      }),
+    ]);
+
+    return prisma.user.findUniqueOrThrow({ where: { id: newUser.id } });
+  }
+
+  return prisma.user.upsert({
+    where: { email: params.email },
+    update: {
+      fullName: params.fullName,
+      phoneWhatsApp: params.phoneWhatsApp,
+      role: params.role,
+      verificationStatus: params.verificationStatus,
+    },
+    create: {
+      ...(authId ? { id: authId } : {}),
+      email: params.email,
+      fullName: params.fullName,
+      phoneWhatsApp: params.phoneWhatsApp,
+      role: params.role,
+      verificationStatus: params.verificationStatus,
+    },
+  });
+}
+
 async function main() {
-  console.log("Memulai seeding database KlikKost UNNES...");
+  console.log("Memulai seeding database KlikKost UNNES (12 kost)...");
 
-  // 1. SEED USERS (ADMIN & MAHASISWA)
-  const admin = await prisma.user.upsert({
-    where: { email: "admin@klikkost.id" },
-    update: {},
-    create: {
-      name: "Tim Inspeksi KlikKost",
-      email: "admin@klikkost.id",
-      role: Role.ADMIN,
-    },
+  // 1. SEED DEFAULT ADMIN & SAMPLE OWNER (aligned with Supabase Auth)
+  const admin = await upsertUserAlignedWithAuth({
+    email: "admin@klikkost.id",
+    password: process.env.SEED_ADMIN_PASSWORD || "AdminKlikKost2026!",
+    fullName: "Admin KlikKost UNNES",
+    phoneWhatsApp: "6281234567890",
+    role: Role.ADMIN,
+    verificationStatus: OwnerVerificationStatus.APPROVED,
   });
 
-  const student = await prisma.user.upsert({
-    where: { email: "mahasiswa@students.unnes.ac.id" },
-    update: {},
-    create: {
-      name: "Nadia Putri",
-      email: "mahasiswa@students.unnes.ac.id",
-      role: Role.STUDENT,
-    },
+  const sampleOwner = await upsertUserAlignedWithAuth({
+    email: "pemilik@klikkost.id",
+    password: process.env.SEED_OWNER_PASSWORD || "PemilikKlikKost2026!",
+    fullName: "Pengelola Mitra KlikKost",
+    phoneWhatsApp: "6281234567891",
+    role: Role.OWNER,
+    verificationStatus: OwnerVerificationStatus.APPROVED,
   });
 
-  // 2. SEED CAMPUS LANDMARKS (UNNES SEKARAN)
+  // 2. SEED CAMPUS LANDMARKS
   const landmarksData = [
     { code: "GERBANG_UTAMA", name: "Gerbang Utama UNNES", latitude: -7.0507, longitude: 110.3924 },
     { code: "FMIPA", name: "Fakultas MIPA (FMIPA)", latitude: -7.0517, longitude: 110.3948 },
@@ -90,9 +234,8 @@ async function main() {
     )
   );
 
-  // 3. SEED MASTER FACILITIES (IKON LUCIDE REACT)
+  // 3. SEED MASTER FACILITIES
   const facilitiesData = [
-    // Fasilitas Gedung (BUILDING)
     { name: "WiFi Cepat", iconName: "Wifi", category: FacilityCategory.BUILDING },
     { name: "Parkir Motor", iconName: "Bike", category: FacilityCategory.BUILDING },
     { name: "Parkir Mobil", iconName: "Car", category: FacilityCategory.BUILDING },
@@ -101,7 +244,6 @@ async function main() {
     { name: "Laundry", iconName: "WashingMachine", category: FacilityCategory.BUILDING },
     { name: "Jemuran", iconName: "Sun", category: FacilityCategory.BUILDING },
     { name: "Ruang Tamu", iconName: "Sofa", category: FacilityCategory.BUILDING },
-    // Fasilitas Kamar (ROOM)
     { name: "AC", iconName: "Snowflake", category: FacilityCategory.ROOM },
     { name: "Kamar Mandi Dalam", iconName: "Droplet", category: FacilityCategory.ROOM },
     { name: "Kasur & Dipan", iconName: "Bed", category: FacilityCategory.ROOM },
@@ -115,610 +257,286 @@ async function main() {
       prisma.facility.upsert({
         where: { name: f.name },
         update: { iconName: f.iconName, category: f.category },
-        create: { name: f.name, iconName: f.iconName, category: f.category },
+        create: f,
       })
     )
   );
 
-  const facId = (name: string) => facilities.find((f) => f.name === name)?.id;
+  const facilityMap = new Map(facilities.map((f) => [f.name, f.id]));
+  const toFacilityDbName = (label: string) => {
+    const map: Record<string, string> = {
+      WiFi: "WiFi Cepat",
+      Dapur: "Dapur Bersama",
+      CCTV: "CCTV 24 Jam",
+      Kasur: "Kasur & Dipan",
+      Lemari: "Lemari Pakaian",
+      "KM Dalam": "Kamar Mandi Dalam",
+    };
+    return map[label] ?? label;
+  };
 
-  // 4. SEED KOST DATA (SEKARAN AREA)
-  const kostsData = [
-    {
-      slug: "kost-green-residence",
-      name: "Kost Green Residence",
-      description:
-        "Kost nyaman dengan lingkungan tenang dan akses dekat kampus. Fasilitas lengkap dengan AC, WiFi cepat, dan kamar mandi dalam. Cocok untuk mahasiswa yang mengutamakan kenyamanan belajar.",
-      gender: KostGender.PUTRA,
-      address: "Gang Cempaka, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0517,
-      longitude: 110.3903,
-      rules: "Jam malam 23:00, tidak boleh menginap tamu lawan jenis, menjaga kebersihan area bersama",
-      ownerName: "Bapak Santoso",
-      ownerWhatsapp: "6281234567890",
-      verificationStatus: VerificationStatus.VERIFIED,
-      inspectionScore: 98,
-      inspectionSummary:
-        "Kamar bersih, ventilasi baik, dan fasilitas sesuai. Air PDAM lancar, WiFi stabil 35 Mbps.",
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Dapur Bersama", "CCTV 24 Jam"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=900", caption: "Foto Eksterior Kost", isPrimary: true, sortOrder: 0 },
-        { url: "https://images.unsplash.com/photo-1615874959474-d609969a20ed?w=900", caption: "Tampilan Kamar", isPrimary: false, sortOrder: 1 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe AC + KM Dalam",
-          priceMonthly: 750000,
-          sizeDesc: "3x4 m",
-          totalRooms: 8,
-          availableRooms: 2,
-          includeElectric: true,
-          facilities: ["AC", "Kamar Mandi Dalam", "Kasur & Dipan", "Lemari Pakaian", "Meja Belajar"],
-        },
-      ],
-      inspectionItems: [
-        {
-          criterion: InspectionCriterion.KEBERSIHAN_SANITASI,
-          isPassed: true,
-          note: "Kamar & kamar mandi bersih, tidak ada bau, AC bersih, lantai keramik rapi",
-          detailValue: "Baik",
-        },
-        {
-          criterion: InspectionCriterion.ALIRAN_AIR_KUALITAS,
-          isPassed: true,
-          note: "Air PDAM jernih, debit lancar 15L/menit, water heater berfungsi normal",
-          detailValue: "Jernih & lancar",
-        },
-        {
-          criterion: InspectionCriterion.VENTILASI_KELEMBAPAN,
-          isPassed: true,
-          note: "Jendela besar 2 arah, sirkulasi udara baik, kelembapan normal 65%",
-          detailValue: "Baik",
-        },
-        {
-          criterion: InspectionCriterion.KECEPATAN_WIFI,
-          isPassed: true,
-          note: "Speedtest: 38 Mbps download / 14 Mbps upload, ping 12ms, stabil untuk meeting",
-          detailValue: "38 Mbps (Teruji)",
-        },
-        {
-          criterion: InspectionCriterion.VALIDASI_PEMILIK,
-          isPassed: true,
-          note: "Pemilik Bapak Santoso terverifikasi KTP & NPWP, menjaga kost langsung di lokasi",
-          detailValue: "Terverifikasi langsung",
-        },
-      ],
-    },
-    {
-      slug: "kost-putri-melati",
-      name: "Kost Putri Melati",
-      description:
-        "Kost khusus putri dengan lingkungan nyaman dan aman. Dilengkapi CCTV, akses kunci elektronik, dan ibu kost yang ramah. Dekat gerbang FMIPA.",
-      gender: KostGender.PUTRI,
-      address: "Gang Melati, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0512,
-      longitude: 110.3903,
-      rules: "Jam malam 22:00, tidak boleh menginap tamu laki-laki, dilarok merokok di dalam kamar",
-      ownerName: "Ibu Siti",
-      ownerWhatsapp: "6281234567891",
-      verificationStatus: VerificationStatus.VERIFIED,
-      inspectionScore: 96,
-      inspectionSummary:
-        "Lingkungan bersih dan aman. Fasilitas kamar mandi dalam privat, WiFi memadai untuk kuliah online.",
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Dapur Bersama", "CCTV 24 Jam", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=900", caption: "Halaman Depan", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Reguler + KM Dalam",
-          priceMonthly: 650000,
-          sizeDesc: "3x3 m",
-          totalRooms: 12,
-          availableRooms: 4,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kamar Mandi Dalam", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-harmoni-sekaran",
-      name: "Kost Harmoni Sekaran",
-      description:
-        "Kost campur dengan fasilitas lengkap dan lokasi strategis. Akses mudah ke FT dan FMIPA. Ada laundry in-house dan ruang tamu luas.",
-      gender: KostGender.CAMPUR,
-      address: "Jalan Sekaran Raya, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0525,
-      longitude: 110.3930,
-      rules: "Jam malam 23:00, area bersama dijaga kebersihannya, tamu boleh hingga 21:00",
-      ownerName: "Bapak Hadi",
-      ownerWhatsapp: "6281234567892",
-      verificationStatus: VerificationStatus.VERIFIED,
-      inspectionScore: 94,
-      inspectionSummary:
-        "Bangunan terawat dan fasilitas berfungsi. Water heater di setiap kamar, listrik prabayar.",
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Dapur Bersama", "CCTV 24 Jam", "Laundry", "Ruang Tamu"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=900", caption: "Tampilan Luar", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe AC + KM Dalam + Water Heater",
-          priceMonthly: 850000,
-          sizeDesc: "3x4 m",
-          totalRooms: 10,
-          availableRooms: 1,
-          includeElectric: true,
-          facilities: ["AC", "Kamar Mandi Dalam", "Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-bintang-residence",
-      name: "Kost Bintang Residence",
-      description:
-        "Pilihan kost ekonomis untuk mahasiswa. Meskipun harga terjangkau, tetap dilengkapi kasur, lemari, dan meja belajar. Area parkir motor luas.",
-      gender: KostGender.PUTRA,
-      address: "Gang Bintang, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0530,
-      longitude: 110.3940,
-      rules: "Jam malam 23:30, dilarang memasak di kamar (gunakan dapur bersama), menjaga kebisingan",
-      ownerName: "Bapak Joko",
-      ownerWhatsapp: "6281234567893",
-      verificationStatus: VerificationStatus.VERIFIED,
-      inspectionScore: 92,
-      inspectionSummary:
-        "Kondisi kamar cukup baik. Fasilitas dasar lengkap, cocok untuk mahasiswa penghemat.",
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=900", caption: "Foto Kost", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Standar",
-          priceMonthly: 550000,
-          sizeDesc: "3x3 m",
-          totalRooms: 15,
-          availableRooms: 5,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-amanda",
-      name: "Kost Amanda",
-      description:
-        "Kost putri premium dengan kamar luas, AC, kamar mandi dalam, dan water heater. Lingkungan sangat tenang dan aman dengan satpam 24 jam.",
-      gender: KostGender.PUTRI,
-      address: "Gang Amanda, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0509,
-      longitude: 110.3903,
-      rules: "Jam malam 22:00, keamanan ketat, tamu laki-laki tidak diperbolehkan masuk area kamar",
-      ownerName: "Ibu Dewi",
-      ownerWhatsapp: "6281234567894",
-      verificationStatus: VerificationStatus.VERIFIED,
-      inspectionScore: 97,
-      inspectionSummary:
-        "Fasilitas premium lengkap, kebersihan terjaga, WiFi sangat cepat cocok untuk riset/mahasiswa S2.",
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Parkir Mobil", "Dapur Bersama", "CCTV 24 Jam", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=900", caption: "Eksterior", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Premium AC + KM Dalam + Water Heater",
-          priceMonthly: 950000,
-          sizeDesc: "4x4 m",
-          totalRooms: 6,
-          availableRooms: 2,
-          includeElectric: true,
-          facilities: ["AC", "Kamar Mandi Dalam", "Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-pak-budi",
-      name: "Kost Pak Budi",
-      description:
-        "Kost putra sederhana dengan harga terjangkau. Fasilitas dasar: kasur, lemari, meja. Area dapur dan jemuran bersama. Cocok untuk mahasiswa angkatan baru.",
-      gender: KostGender.PUTRA,
-      address: "Gang Budi, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0540,
-      longitude: 110.3910,
-      rules: "Jam malam 23:00, membersihkan kamar sendiri, dilarang bawa alat masak ke kamar",
-      ownerName: "Bapak Budi",
-      ownerWhatsapp: "6281234567895",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900", caption: "Tampilan Kost", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Ekonomi",
-          priceMonthly: 450000,
-          sizeDesc: "3x3 m",
-          totalRooms: 20,
-          availableRooms: 8,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar"],
-        },
-      ],
-    },
-    {
-      slug: "kost-dahlia",
-      name: "Kost Dahlia",
-      description:
-        "Kost putri dengan kamar bersih dan nyaman. Ibu kost ramah dan membantu mahasiswa baru beradaptasi. Dekat minimarket dan warung makan.",
-      gender: KostGender.PUTRI,
-      address: "Gang Dahlia, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0545,
-      longitude: 110.3925,
-      rules: "Jam malam 22:30, ibu kost menjaga keamanan, tamu wanita boleh hingga 21:00",
-      ownerName: "Ibu Dahlia",
-      ownerWhatsapp: "6281234567896",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran", "Ruang Tamu"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?w=900", caption: "Halaman", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Standar",
-          priceMonthly: 500000,
-          sizeDesc: "3x3 m",
-          totalRooms: 10,
-          availableRooms: 3,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-sari-sekaran",
-      name: "Kost Sari Sekaran",
-      description:
-        "Kost campur dengan harga menengah, fasilitas WiFi dan parkir motor. Lokasi dekat jalan raya akses ojek online mudah.",
-      gender: KostGender.CAMPUR,
-      address: "Jalan Sari, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0535,
-      longitude: 110.3925,
-      rules: "Jam malam 23:00, area bersama dibersihkan bergantian, parkir motor rapi",
-      ownerName: "Bapak Sari",
-      ownerWhatsapp: "6281234567897",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Dapur Bersama"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=900", caption: "Foto Depan", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Reguler",
-          priceMonthly: 600000,
-          sizeDesc: "3x3 m",
-          totalRooms: 12,
-          availableRooms: 4,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-anggrek",
-      name: "Kost Anggrek",
-      description:
-        "Kost putra dengan lingkungan asri dan tenang. Fasilitas dapur dan jemuran luas. Cocok yang suka masak sendiri.",
-      gender: KostGender.PUTRA,
-      address: "Gang Anggrek, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0540,
-      longitude: 110.3910,
-      rules: "Jam malam 23:00, masak di dapur bersama, menjaga kebersihan halaman",
-      ownerName: "Bapak Anggrek",
-      ownerWhatsapp: "6281234567898",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=900", caption: "Halaman Depan Kost", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Standar",
-          priceMonthly: 500000,
-          sizeDesc: "3x3 m",
-          totalRooms: 10,
-          availableRooms: 3,
-          includeElectric: true,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian"],
-        },
-      ],
-    },
-    {
-      slug: "kost-cempaka",
-      name: "Kost Cempaka",
-      description:
-        "Kost putri nyaman dengan kamar mandi dalam dan AC. Ibu kost peduli kebersihan dan keamanan penghuni.",
-      gender: KostGender.PUTRI,
-      address: "Gang Cempaka, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0518,
-      longitude: 110.3935,
-      rules: "Jam malam 22:00, tidak boleh menginap tamu, AC matikan saat keluar kamar",
-      ownerName: "Ibu Cempaka",
-      ownerWhatsapp: "6281234567899",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran", "CCTV 24 Jam"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=900", caption: "Tampilan Kost", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe AC + KM Dalam",
-          priceMonthly: 700000,
-          sizeDesc: "3x4 m",
-          totalRooms: 8,
-          availableRooms: 2,
-          includeElectric: true,
-          facilities: ["AC", "Kamar Mandi Dalam", "Kasur & Dipan", "Lemari Pakaian", "Meja Belajar"],
-        },
-      ],
-    },
-    {
-      slug: "kost-arjuna",
-      name: "Kost Arjuna",
-      description:
-        "Kost putra dengan kamar nyaman dan fasilitas lengkap. Dekat akses ke FT dan FMIPA.",
-      gender: KostGender.PUTRA,
-      address: "Gang Arjuna, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0522,
-      longitude: 110.3942,
-      rules: "Jam malam 23:00, dilarang merokok di kamar, parkir motor di tempat yang disediakan",
-      ownerName: "Bapak Arjuna",
-      ownerWhatsapp: "6281234567900",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["WiFi Cepat", "Parkir Motor", "Dapur Bersama", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900", caption: "Foto Kost", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Reguler + WiFi",
-          priceMonthly: 650000,
-          sizeDesc: "3x3 m",
-          totalRooms: 12,
-          availableRooms: 5,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar", "Kipas Angin"],
-        },
-      ],
-    },
-    {
-      slug: "kost-cendana",
-      name: "Kost Cendana",
-      description:
-        "Kost campur dengan lingkungan tenang. Fasilitas dapur dan parkir motor. Harga terjangkau untuk mahasiswa.",
-      gender: KostGender.CAMPUR,
-      address: "Gang Cendana, Sekaran, Gunungpati, Semarang",
-      area: "Sekaran",
-      latitude: -7.0550,
-      longitude: 110.3940,
-      rules: "Jam malam 23:00, area bersama dijaga kebersihannya, tamu hingga 21:00",
-      ownerName: "Bapak Cendana",
-      ownerWhatsapp: "6281234567901",
-      verificationStatus: VerificationStatus.PENDING,
-      inspectionScore: 0,
-      inspectionSummary: null,
-      buildingFacilities: ["Parkir Motor", "Dapur Bersama", "Jemuran"],
-      images: [
-        { url: "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=900", caption: "Halaman", isPrimary: true, sortOrder: 0 },
-      ],
-      roomTypes: [
-        {
-          name: "Tipe Standar",
-          priceMonthly: 750000,
-          sizeDesc: "3x3 m",
-          totalRooms: 10,
-          availableRooms: 4,
-          includeElectric: false,
-          facilities: ["Kasur & Dipan", "Lemari Pakaian", "Meja Belajar"],
-        },
-      ],
-    },
-  ];
+  // 4. UPSERT ALL 12 KOST FROM kost.mock.ts
+  for (const item of kostData) {
+    const isVerified = item.verificationTier === "VERIFIED";
+    const tier = isVerified ? KostTier.VERIFIED : KostTier.REGULER;
+    const verificationStatus = isVerified
+      ? VerificationStatus.VERIFIED
+      : VerificationStatus.PENDING;
+    const verifiedAt =
+      isVerified && item.verifiedAt ? new Date(item.verifiedAt) : isVerified ? new Date() : null;
 
-  const seededKosts = [];
+    const allFacilities = Array.from(
+      new Set([
+        ...item.roomFacilities,
+        ...item.sharedFacilities,
+        ...(item.pricing.wifi === "Termasuk sewa" ? ["WiFi"] : []),
+      ])
+    );
 
-  for (const data of kostsData) {
-    const existing = await prisma.kost.findUnique({ where: { slug: data.slug } });
-    if (existing) {
-      seededKosts.push(existing);
-      continue;
-    }
+    const photoUrls = item.photos.map((p) => p.url);
+    const ownerName =
+      item.inspectionReport?.hostValidation.verifiedOwnerName ??
+      `Pengelola ${item.name}`;
 
-    const minPrice = Math.min(...data.roomTypes.map((r) => r.priceMonthly));
-    const totalAvailableRoom = data.roomTypes.reduce((acc, r) => acc + r.availableRooms, 0);
+    const inspectionSanitation = item.inspectionReport
+      ? `${item.inspectionReport.sanitation.status} • ${item.inspectionReport.sanitation.summary} (Kelembapan ${item.inspectionReport.sanitation.humidity}, ${item.inspectionReport.sanitation.ventilation})`
+      : null;
+    const inspectionWifiSpeed = item.inspectionReport
+      ? `${item.inspectionReport.utilities.wifiSpeedMbps} Mbps (Speedtest langsung di kamar)`
+      : null;
+    const inspectionWaterFlow = item.inspectionReport
+      ? `${item.inspectionReport.utilities.waterQuality} — ${item.inspectionReport.utilities.waterFlow}`
+      : null;
+    const inspectionLegality = item.inspectionReport
+      ? `Terverifikasi ${item.inspectionReport.hostValidation.role}: ${item.inspectionReport.hostValidation.verifiedOwnerName}`
+      : null;
+    const inspectionNotes = item.inspectionReport
+      ? item.inspectionReport.documentation.noWideAngleLens
+        ? "Foto sudut standar tanpa lensa wide; dokumentasi fisik terverifikasi tim KlikKost."
+        : "Dokumentasi fisik terverifikasi tim KlikKost."
+      : null;
 
-    const createdKost = await prisma.kost.create({
-      data: {
-        slug: data.slug,
-        name: data.name,
-        description: data.description,
-        gender: data.gender,
-        address: data.address,
-        area: data.area,
-        latitude: data.latitude,
-        longitude: data.longitude,
-        rules: data.rules,
-        ownerName: data.ownerName,
-        ownerWhatsapp: data.ownerWhatsapp,
-        verificationStatus: data.verificationStatus,
-        lastVerifiedAt:
-          data.verificationStatus === VerificationStatus.VERIFIED ? new Date() : null,
-        minPrice,
-        totalAvailableRoom,
-        images: {
-          create: data.images,
-        },
-        facilities: {
-          create: data.buildingFacilities.map((name) => ({
-            facility: { connect: { id: facId(name) } },
-          })),
-        },
-        roomTypes: {
-          create: data.roomTypes.map((rt) => ({
-            name: rt.name,
-            priceMonthly: rt.priceMonthly,
-            sizeDesc: rt.sizeDesc,
-            totalRooms: rt.totalRooms,
-            availableRooms: rt.availableRooms,
-            includeElectric: rt.includeElectric,
-            facilities: {
-              create: rt.facilities.map((name) => ({
-                facility: { connect: { id: facId(name) } },
-              })),
-            },
-          })),
-        },
-        distances: {
-          create: landmarks.map((lm) => {
-            const metrics = calculateDistanceMetrics(
-              data.latitude,
-              data.longitude,
-              lm.latitude,
-              lm.longitude
-            );
-            return {
-              landmarkId: lm.id,
-              distanceMeters: metrics.distanceMeters,
-              walkMinutes: metrics.walkMinutes,
-              rideMinutes: metrics.rideMinutes,
-            };
-          }),
-        },
-        ...(data.verificationStatus === VerificationStatus.VERIFIED && {
-          inspections: {
-            create: {
-              inspectorId: admin.id,
-              status: VerificationStatus.VERIFIED,
-              score: data.inspectionScore,
-              summaryNote: data.inspectionSummary,
-              items: {
-                create: data.inspectionItems ??
-                  [
-                    {
-                      criterion: InspectionCriterion.KEBERSIHAN_SANITASI,
-                      isPassed: true,
-                      note: "Kamar & kamar mandi bersih, tidak ada bau, AC bersih",
-                      detailValue: "Baik",
-                    },
-                    {
-                      criterion: InspectionCriterion.ALIRAN_AIR_KUALITAS,
-                      isPassed: true,
-                      note: "Air PDAM jernih, debit lancar, water heater berfungsi",
-                      detailValue: "Jernih & lancar",
-                    },
-                    {
-                      criterion: InspectionCriterion.VENTILASI_KELEMBAPAN,
-                      isPassed: true,
-                      note: "Jendela besar, sirkulasi udara baik, tidak lembab",
-                      detailValue: "Baik",
-                    },
-                    {
-                      criterion: InspectionCriterion.KECEPATAN_WIFI,
-                      isPassed: true,
-                      note: "Speedtest: 35 Mbps download / 12 Mbps upload, stabil",
-                      detailValue: "35 Mbps (Teruji)",
-                    },
-                    {
-                      criterion: InspectionCriterion.VALIDASI_PEMILIK,
-                      isPassed: true,
-                      note: "Pemilik terverifikasi KTP & NPWP, menjaga kost langsung",
-                      detailValue: "Terverifikasi langsung",
-                    },
-                  ],
-              },
-            },
-          },
-        }),
+    const kost = await prisma.kost.upsert({
+      where: { slug: item.slug },
+      update: {
+        name: item.name,
+        description: item.description ?? `${item.name} di ${item.address}`,
+        type: mapGender(item.genderType),
+        area: mapArea(item.area),
+        address: item.address,
+        latitude: item.coordinates.lat,
+        longitude: item.coordinates.lng,
+        distanceToUnnesMeters: item.distanceMeters,
+        nearestFaculty: item.nearestFaculties.join(", "),
+        priceMonthly: item.pricing.monthlyRent,
+        isAllIn: item.pricing.isAllIn,
+        availableRooms: item.availableRooms,
+        roomSize: item.roomSize,
+        deposit: item.pricing.deposit,
+        electricityInfo: item.pricing.electricity,
+        waterInfo: item.pricing.water,
+        wifiInfo: item.pricing.wifi,
+        facilities: allFacilities,
+        rules: item.rules,
+        photos: photoUrls,
+        video360Url: isVerified ? item.videoWalkthroughUrl ?? null : null,
+        tier,
+        publishStatus: PublishStatus.PUBLISHED,
+        verifiedAt,
+        inspectionSanitation,
+        inspectionWifiSpeed,
+        inspectionWaterFlow,
+        inspectionLegality,
+        inspectionNotes,
+        ownerName,
+        ownerWhatsapp: item.ownerWhatsapp,
+        verificationStatus,
+        lastVerifiedAt: verifiedAt,
+        minPrice: item.pricing.monthlyRent,
+        totalAvailableRoom: item.availableRooms,
+        ratingAvg: item.rating ?? 0,
+        reviewCount: item.reviewCount ?? 0,
+        isActive: true,
+        ownerId: sampleOwner.id,
       },
-    });
-
-    seededKosts.push(createdKost);
-  }
-
-  // 5. SEED CONTOH ULASAN, TERSIMPAN, & NOTIFIKASI UNTUK MAHASISWA
-  const firstKost = seededKosts[0];
-  if (firstKost) {
-    await prisma.review.upsert({
-      where: {
-        userId_kostId: { userId: student.id, kostId: firstKost.id },
-      },
-      update: {},
       create: {
-        userId: student.id,
-        kostId: firstKost.id,
-        rating: 5,
-        comment: "Jalan kaki ke FMIPA cuma 4 menit, air lancar, ibu kost ramah banget.",
+        slug: item.slug,
+        name: item.name,
+        description: item.description ?? `${item.name} di ${item.address}`,
+        type: mapGender(item.genderType),
+        area: mapArea(item.area),
+        address: item.address,
+        latitude: item.coordinates.lat,
+        longitude: item.coordinates.lng,
+        distanceToUnnesMeters: item.distanceMeters,
+        nearestFaculty: item.nearestFaculties.join(", "),
+        priceMonthly: item.pricing.monthlyRent,
+        isAllIn: item.pricing.isAllIn,
+        availableRooms: item.availableRooms,
+        roomSize: item.roomSize,
+        deposit: item.pricing.deposit,
+        electricityInfo: item.pricing.electricity,
+        waterInfo: item.pricing.water,
+        wifiInfo: item.pricing.wifi,
+        facilities: allFacilities,
+        rules: item.rules,
+        photos: photoUrls,
+        video360Url: isVerified ? item.videoWalkthroughUrl ?? null : null,
+        tier,
+        publishStatus: PublishStatus.PUBLISHED,
+        verifiedAt,
+        inspectionSanitation,
+        inspectionWifiSpeed,
+        inspectionWaterFlow,
+        inspectionLegality,
+        inspectionNotes,
+        ownerName,
+        ownerWhatsapp: item.ownerWhatsapp,
+        verificationStatus,
+        lastVerifiedAt: verifiedAt,
+        minPrice: item.pricing.monthlyRent,
+        totalAvailableRoom: item.availableRooms,
+        ratingAvg: item.rating ?? 0,
+        reviewCount: item.reviewCount ?? 0,
+        isActive: true,
+        ownerId: sampleOwner.id,
       },
     });
 
-    await prisma.kost.update({
-      where: { id: firstKost.id },
-      data: { ratingAvg: 5, reviewCount: 1 },
+    // Ensure RoomType exists
+    const existingRoomCount = await prisma.roomType.count({
+      where: { kostId: kost.id },
     });
+    if (existingRoomCount === 0) {
+      const roomFacIds = item.roomFacilities
+        .map((f) => facilityMap.get(toFacilityDbName(f)))
+        .filter((id): id is string => Boolean(id));
 
-    await prisma.savedKost.upsert({
-      where: {
-        userId_kostId: { userId: student.id, kostId: firstKost.id },
-      },
-      update: {},
-      create: {
-        userId: student.id,
-        kostId: firstKost.id,
-      },
-    });
-
-    const existingNotif = await prisma.notification.findFirst({
-      where: { userId: student.id, type: NotificationType.SYSTEM },
-    });
-
-    if (!existingNotif) {
-      await prisma.notification.create({
+      await prisma.roomType.create({
         data: {
-          userId: student.id,
-          type: NotificationType.SYSTEM,
-          title: "Selamat datang di KlikKost UNNES",
-          message: "Semua kost berlabel Verified telah melalui inspeksi fisik tim kami.",
-          linkUrl: `/kost/${firstKost.slug}`,
+          kostId: kost.id,
+          name: item.roomFacilities.includes("AC")
+            ? "Tipe AC + Fasilitas Lengkap"
+            : "Tipe Standar",
+          priceMonthly: item.pricing.monthlyRent,
+          sizeDesc: item.roomSize,
+          totalRooms: Math.max(item.availableRooms + 4, 8),
+          availableRooms: item.availableRooms,
+          includeElectric: item.pricing.electricity === "Termasuk sewa",
+          facilities: {
+            create: roomFacIds.map((facilityId) => ({ facilityId })),
+          },
         },
       });
+    }
+
+    // Ensure KostImage exists
+    const existingImageCount = await prisma.kostImage.count({
+      where: { kostId: kost.id },
+    });
+    if (existingImageCount === 0 && item.photos.length > 0) {
+      await prisma.kostImage.createMany({
+        data: item.photos.map((photo, index) => ({
+          kostId: kost.id,
+          url: photo.url,
+          caption: photo.caption,
+          isPrimary: index === 0,
+          sortOrder: index,
+        })),
+      });
+    }
+
+    // Ensure KostFacility links exist
+    for (const facName of allFacilities) {
+      const facilityId = facilityMap.get(toFacilityDbName(facName));
+      if (facilityId) {
+        await prisma.kostFacility.upsert({
+          where: { kostId_facilityId: { kostId: kost.id, facilityId } },
+          update: {},
+          create: { kostId: kost.id, facilityId },
+        });
+      }
+    }
+
+    // Ensure KostDistance exists
+    for (const lm of landmarks) {
+      const metrics = calculateDistanceMetrics(
+        item.coordinates.lat,
+        item.coordinates.lng,
+        lm.latitude,
+        lm.longitude
+      );
+      await prisma.kostDistance.upsert({
+        where: { kostId_landmarkId: { kostId: kost.id, landmarkId: lm.id } },
+        update: {
+          distanceMeters: metrics.distanceMeters,
+          walkMinutes: metrics.walkMinutes,
+          rideMinutes: metrics.rideMinutes,
+        },
+        create: {
+          kostId: kost.id,
+          landmarkId: lm.id,
+          ...metrics,
+        },
+      });
+    }
+
+    // Ensure Inspection record exists for Verified kosts
+    if (isVerified && item.inspectionReport) {
+      const existingInspection = await prisma.inspection.findFirst({
+        where: { kostId: kost.id, status: VerificationStatus.VERIFIED },
+      });
+      if (!existingInspection) {
+        await prisma.inspection.create({
+          data: {
+            kostId: kost.id,
+            inspectorId: admin.id,
+            inspectedAt: verifiedAt ?? new Date(),
+            status: VerificationStatus.VERIFIED,
+            score: 95,
+            summaryNote: item.inspectionReport.sanitation.summary,
+            items: {
+              create: [
+                {
+                  criterion: InspectionCriterion.KEBERSIHAN_SANITASI,
+                  isPassed: item.inspectionReport.sanitation.status === "Lolos",
+                  note: item.inspectionReport.sanitation.summary,
+                  detailValue: item.inspectionReport.sanitation.status,
+                },
+                {
+                  criterion: InspectionCriterion.VENTILASI_KELEMBAPAN,
+                  isPassed: true,
+                  note: item.inspectionReport.sanitation.ventilation,
+                  detailValue: item.inspectionReport.sanitation.humidity,
+                },
+                {
+                  criterion: InspectionCriterion.ALIRAN_AIR_KUALITAS,
+                  isPassed: true,
+                  note: item.inspectionReport.utilities.waterFlow,
+                  detailValue: item.inspectionReport.utilities.waterQuality,
+                },
+                {
+                  criterion: InspectionCriterion.KECEPATAN_WIFI,
+                  isPassed: true,
+                  note: "Speedtest langsung di dalam kamar",
+                  detailValue: `${item.inspectionReport.utilities.wifiSpeedMbps} Mbps`,
+                },
+                {
+                  criterion: InspectionCriterion.VALIDASI_PEMILIK,
+                  isPassed: item.inspectionReport.hostValidation.antiFraudVerified,
+                  note: `${item.inspectionReport.hostValidation.role}: ${item.inspectionReport.hostValidation.verifiedOwnerName}`,
+                  detailValue: "Terverifikasi",
+                },
+              ],
+            },
+          },
+        });
+      }
     }
   }
 
   console.log(
-    `Seeding selesai: ${landmarks.length} landmark UNNES, ${facilities.length} fasilitas, dan ${seededKosts.length} kost siap digunakan.`
+    `Seeding selesai! Admin: ${admin.email}, Pemilik sampel: ${sampleOwner.email}, ${kostData.length} kost siap digunakan.`
   );
 }
 

@@ -7,14 +7,21 @@ export default async function AdminReviewsPage() {
   const reviews = await prisma.review.findMany({
     orderBy: { createdAt: "desc" },
     include: {
-      user: { select: { name: true } },
+      user: { select: { fullName: true } },
       kost: { select: { name: true } },
     },
   });
   return (
     <div className="space-y-5">
-      <p className="text-sm text-[#64748B]">{reviews.length.toLocaleString("id-ID")} ulasan</p>
-      <ReviewManagement reviews={reviews.map((review) => ({ ...review, createdAt: review.createdAt.toISOString() }))} />
+      <p className="text-sm text-slate-600">
+        {reviews.length.toLocaleString("id-ID")} ulasan
+      </p>
+      <ReviewManagement
+        reviews={reviews.map((review) => ({
+          ...review,
+          createdAt: review.createdAt.toISOString(),
+        }))}
+      />
     </div>
   );
 }

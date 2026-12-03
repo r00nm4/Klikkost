@@ -10,7 +10,13 @@ export async function GET() {
     return NextResponse.json(
       {
         user: user
-          ? { name: user.name, role: user.role }
+          ? {
+              id: user.id,
+              name: user.fullName,
+              fullName: user.fullName,
+              role: user.role,
+              verificationStatus: user.verificationStatus,
+            }
           : null,
       },
       { headers }

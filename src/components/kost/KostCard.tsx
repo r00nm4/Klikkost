@@ -24,6 +24,7 @@ import {
   getKostWhatsappUrl,
   getPricingSummaryLine,
 } from "@/utils/kostHelpers";
+import { trackLeadEvent } from "@/lib/analytics";
 import { useSavedStore } from "@/store/savedStore";
 import { useContactStore } from "@/store/contactStore";
 import { useCompareStore } from "@/store/compareStore";
@@ -31,9 +32,13 @@ import Badge from "@/components/ui/badge";
 
 interface KostCardProps {
   kost: KostListing;
+  sourcePage?: string;
 }
 
-export default function KostCard({ kost }: KostCardProps) {
+export default function KostCard({
+  kost,
+  sourcePage = "BERANDA",
+}: KostCardProps) {
   const { savedIds, toggleSaved } = useSavedStore();
   const { compareIds, toggleCompare } = useCompareStore();
   const addContact = useContactStore((state) => state.addContact);
@@ -52,6 +57,12 @@ export default function KostCard({ kost }: KostCardProps) {
       pesan: message,
       waktu: new Date().toISOString(),
     });
+    trackLeadEvent({
+      kostId: kost.id,
+      eventType: "WHATSAPP_CLICK",
+      sourcePage,
+      messagePreview: message,
+    });
     window.open(
       getKostWhatsappUrl(kost, message),
       "_blank",
@@ -59,16 +70,25 @@ export default function KostCard({ kost }: KostCardProps) {
     );
   }
 
+  function trackVerifiedClick() {
+    if (!isVerified) return;
+    trackLeadEvent({
+      kostId: kost.id,
+      eventType: "VERIFIED_SPOTLIGHT_CLICK",
+      sourcePage,
+    });
+  }
+
   return (
     <article
-      className={`group flex h-full flex-col overflow-hidden rounded-2xl border bg-white transition-colors ${
+      className={`glass-card kk-animate-fade-in-up group flex h-full flex-col overflow-hidden rounded-2xl transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl ${
         isVerified
-          ? "border-emerald-200/90 hover:border-[#047857]/50"
-          : "border-[#E2E8F0] hover:border-slate-300"
+          ? "glass-verified hover:bg-white/85"
+          : "hover:border-slate-300/90 hover:bg-white/85"
       }`}
     >
       {/* MEDIA */}
-      <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+      <div className="relative aspect-[16/10] overflow-hidden bg-slate-200/60">
         {kost.photos[0] ? (
           <Image
             src={kost.photos[0].url}
@@ -80,7 +100,7 @@ export default function KostCard({ kost }: KostCardProps) {
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-[#64748B]">
+          <div className="flex h-full items-center justify-center text-sm text-slate-600">
             Foto belum tersedia
           </div>
         )}
@@ -109,13 +129,13 @@ export default function KostCard({ kost }: KostCardProps) {
             }
             aria-pressed={isCompared}
             title={isCompared ? "Masuk perbandingan" : "Bandingkan kost"}
-            className={`flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
+            className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 ease-out active:scale-[0.97] ${
               isCompared
-                ? "border-[#047857] bg-[#047857] text-white"
-                : "border-white/80 bg-white/95 text-[#475569] hover:text-[#047857]"
+                ? "border-emerald-500 bg-emerald-600 text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                : "border-white/80 bg-white/85 text-slate-700 hover:bg-white hover:text-emerald-700"
             }`}
           >
-            <Scale size={18} strokeWidth={1.9} />
+            <Scale size={17} strokeWidth={2} />
           </button>
 
           <button
@@ -127,11 +147,11 @@ export default function KostCard({ kost }: KostCardProps) {
                 : `Simpan ${kost.name}`
             }
             aria-pressed={isSaved}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/95 text-[#475569] transition-colors hover:text-rose-600"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/80 bg-white/85 text-slate-700 backdrop-blur-md transition-all hover:bg-white hover:text-rose-600"
           >
             <Heart
-              size={18}
-              strokeWidth={1.9}
+              size={17}
+              strokeWidth={2}
               fill={isSaved ? "#E11D48" : "none"}
               color={isSaved ? "#E11D48" : "currentColor"}
             />
@@ -142,26 +162,26 @@ export default function KostCard({ kost }: KostCardProps) {
         <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
           {isVerified ? (
             <>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-bold text-[#047857]">
+              <span className="kk-verified-shimmer inline-flex items-center gap-1 rounded-full border border-emerald-300/60 bg-emerald-600/95 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-md">
                 <ShieldCheck size={13} strokeWidth={2.2} />
                 KlikKost Verified
               </span>
               {kost.inspectionReport?.documentation.hasVideoWalkthrough && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/65 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
                   <Play size={11} className="fill-white" />
                   Video 30d
                 </span>
               )}
             </>
           ) : (
-            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
+            <span className="inline-flex items-center rounded-full border border-white/75 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
               Listing Reguler · Info Pemilik
             </span>
           )}
         </div>
 
         {/* Bottom Right: Distance */}
-        <div className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-xs">
+        <div className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-slate-900/65 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
           <MapPin size={12} className="text-emerald-300" />
           {kost.distanceMeters} m
         </div>
@@ -173,59 +193,60 @@ export default function KostCard({ kost }: KostCardProps) {
           <div className="min-w-0">
             <Link
               href={`/kost/${kost.slug}`}
-              className="block truncate font-heading text-base font-bold text-[#0F172A] hover:text-[#047857]"
+              onClick={trackVerifiedClick}
+              className="block truncate font-heading text-base font-bold text-slate-900 transition-colors hover:text-emerald-700"
             >
               {kost.name}
             </Link>
-            <p className="mt-1 truncate text-xs text-[#64748B]">
+            <p className="mt-1 truncate text-xs text-slate-600">
               {formatKostAddress(kost.address)}
             </p>
           </div>
 
-          <div className="shrink-0 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#0F172A]">
+          <div className="shrink-0 rounded-full border border-slate-200/70 bg-white/75 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-900 backdrop-blur-md">
             {kost.rating !== undefined ? (
               <span className="inline-flex items-center gap-1">
                 <Star
                   size={13}
-                  className="fill-[#D97706] text-[#D97706]"
+                  className="fill-amber-500 text-amber-500"
                   strokeWidth={1.5}
                 />
                 {kost.rating.toFixed(1)}
                 {kost.reviewCount ? (
-                  <span className="text-[#64748B]">({kost.reviewCount})</span>
+                  <span className="text-slate-600">({kost.reviewCount})</span>
                 ) : null}
               </span>
             ) : kost.isNew ? (
-              <span className="text-[#047857]">Baru</span>
+              <span className="text-emerald-700">Baru</span>
             ) : (
-              <span className="text-[#64748B]">Belum ada ulasan</span>
+              <span className="text-slate-600">Belum ada ulasan</span>
             )}
           </div>
         </div>
 
         {/* Faculties & Room Size */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#475569]">
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[#0F172A]">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-700">
+          <span className="rounded-full border border-slate-200/70 bg-white/70 px-2.5 py-0.5 text-slate-900">
             Dekat {kost.nearestFaculties.slice(0, 3).join(", ")}
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 tabular-nums">
+          <span className="rounded-full border border-slate-200/70 bg-white/70 px-2.5 py-0.5 tabular-nums text-slate-700">
             {kost.roomSize}
           </span>
         </div>
 
-        {/* Tier-specific Highlights (Strict Data Integrity) */}
+        {/* Tier-specific Highlights */}
         {isVerified && kost.inspectionReport ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#047857]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
               <ShieldCheck size={12} />
               Sanitasi: {kost.inspectionReport.sanitation.status}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#0F172A]">
-              <Wifi size={12} className="text-[#047857]" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/75 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-slate-900">
+              <Wifi size={12} className="text-emerald-700" />
               {kost.inspectionReport.utilities.wifiSpeedMbps} Mbps
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-[#475569]">
-              <Droplets size={12} className="text-[#047857]" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-700">
+              <Droplets size={12} className="text-emerald-700" />
               {kost.inspectionReport.utilities.waterQuality.split(",")[0]}
             </span>
           </div>
@@ -235,14 +256,14 @@ export default function KostCard({ kost }: KostCardProps) {
               {kost.roomFacilities.slice(0, 3).map((facility) => (
                 <span
                   key={facility}
-                  className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-[#475569]"
+                  className="rounded-full border border-slate-200/70 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-700"
                 >
                   {facility}
                 </span>
               ))}
             </div>
-            <p className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-[#D97706]" />
+            <p className="flex items-start gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[11px] leading-4 text-amber-900">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-600" />
               Belum inspeksi fisik KlikKost — cek lokasi langsung sebelum bayar.
             </p>
           </div>
@@ -250,22 +271,22 @@ export default function KostCard({ kost }: KostCardProps) {
 
         {/* Pricing summary + Updated freshness */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="font-medium text-[#475569]">
+          <span className="font-medium text-slate-600">
             {getPricingSummaryLine(kost)}
           </span>
-          <span className={stale ? "font-medium text-[#D97706]" : "text-[#64748B]"}>
+          <span className={stale ? "font-semibold text-amber-700" : "text-slate-600"}>
             {kost.updatedAtLabel}
           </span>
         </div>
 
         {/* FOOTER */}
-        <div className="mt-auto flex items-end justify-between gap-2 border-t border-[#E2E8F0] pt-4">
+        <div className="mt-auto flex items-end justify-between gap-2 border-t border-slate-200/70 pt-4">
           <div className="min-w-0">
-            <p className="font-heading text-lg font-extrabold tabular-nums text-[#0F172A]">
+            <p className="font-heading text-lg font-extrabold tabular-nums text-slate-900">
               {formatRupiah(kost.pricing.monthlyRent)}
-              <span className="ml-1 text-xs font-normal text-[#64748B]">/bln</span>
+              <span className="ml-1 text-xs font-normal text-slate-600">/bln</span>
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-[#64748B]">
+            <p className="mt-0.5 truncate text-[11px] text-slate-600">
               {isVerified && !kost.pricing.hasHiddenFees
                 ? "Biaya transparan terverifikasi"
                 : kost.pricing.deposit !== null
@@ -277,7 +298,8 @@ export default function KostCard({ kost }: KostCardProps) {
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
               href={`/kost/${kost.slug}`}
-              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-slate-50"
+              onClick={trackVerifiedClick}
+              className="glass-pill kk-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold text-slate-900"
               aria-label={`Lihat detail ${kost.name}`}
             >
               Detail
@@ -287,7 +309,7 @@ export default function KostCard({ kost }: KostCardProps) {
               type="button"
               onClick={openWhatsApp}
               disabled={!kost.ownerWhatsapp}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#16A34A] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#15803D] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-medium text-white shadow-md shadow-emerald-600/20 transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white active:scale-[0.97] active:text-white disabled:transform-none disabled:cursor-not-allowed disabled:bg-slate-200/80 disabled:text-slate-400 disabled:shadow-none"
             >
               <MessageCircle size={15} />
               Chat WA

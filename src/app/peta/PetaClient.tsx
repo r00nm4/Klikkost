@@ -27,6 +27,7 @@ import {
   useNearbyPois,
 } from "@/hooks/useNearbyPois";
 import { useRoutePlanner } from "@/hooks/useRoutePlanner";
+import { trackLeadEvent } from "@/lib/analytics";
 import type { KostGenderType, KostListing } from "@/types";
 import type { CampusLandmarkOption, PoiCategory } from "@/types/map";
 import { formatKostAddress } from "@/utils/formatKostAddress";
@@ -142,8 +143,14 @@ export default function PetaClient({
   landmarks: CampusLandmarkOption[];
   initialSelectedId?: string;
 }) {
-  const safeKostData = Array.isArray(kostData) ? kostData : [];
-  const safeLandmarks = Array.isArray(landmarks) ? landmarks : [];
+  const safeKostData = useMemo(
+    () => (Array.isArray(kostData) ? kostData : []),
+    [kostData]
+  );
+  const safeLandmarks = useMemo(
+    () => (Array.isArray(landmarks) ? landmarks : []),
+    [landmarks]
+  );
 
   const [search, setSearch] = useState("");
   const [onlyVerified, setOnlyVerified] = useState(false);
@@ -290,10 +297,10 @@ export default function PetaClient({
             type="button"
             onClick={() => setOnlyVerified(false)}
             aria-pressed={!onlyVerified}
-            className={`min-h-8 rounded-full border px-3.5 text-xs font-semibold transition-all ${
+            className={`min-h-8 rounded-full border px-3.5 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
               !onlyVerified
-                ? "border-[#0F172A] bg-[#0F172A] text-white shadow-xs"
-                : "border-slate-300/80 bg-slate-100/75 text-[#475569] ring-1 ring-inset ring-white/80 backdrop-blur-md hover:bg-white/85"
+                ? "border-slate-900 bg-slate-900 text-white shadow-xs hover:bg-slate-800 hover:text-white focus-visible:text-white active:text-white"
+                : "glass-pill text-slate-700"
             }`}
           >
             Semua ({safeKostData.length})
@@ -302,10 +309,10 @@ export default function PetaClient({
             type="button"
             onClick={() => setOnlyVerified(true)}
             aria-pressed={onlyVerified}
-            className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-3.5 text-xs font-semibold transition-all ${
+            className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-3.5 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
               onlyVerified
-                ? "border-[#047857]/60 bg-[#ECFDF5] text-[#047857] shadow-xs"
-                : "border-slate-300/80 bg-slate-100/75 text-[#475569] ring-1 ring-inset ring-white/80 backdrop-blur-md hover:bg-white/85"
+                ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                : "glass-pill text-slate-700"
             }`}
           >
             <ShieldCheck size={13} />
@@ -316,7 +323,7 @@ export default function PetaClient({
           <button
             type="button"
             onClick={resetFilters}
-            className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-[#047857] hover:underline"
+            className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
           >
             <RotateCcw size={12} /> Reset
           </button>
@@ -324,7 +331,7 @@ export default function PetaClient({
       </div>
 
       <div>
-        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
           Tipe Kost
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -335,10 +342,10 @@ export default function PetaClient({
                 type="button"
                 onClick={() => setGenderFilter(gender)}
                 aria-pressed={genderFilter === gender}
-                className={`min-h-8 rounded-full border px-3 text-xs font-semibold transition-all ${
+                className={`min-h-8 rounded-full border px-3 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
                   genderFilter === gender
-                    ? "border-[#047857]/60 bg-[#ECFDF5] text-[#047857] shadow-xs"
-                    : "border-slate-300/80 bg-slate-100/75 text-[#475569] ring-1 ring-inset ring-white/80 backdrop-blur-md hover:bg-white/85"
+                    ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                    : "glass-pill text-slate-700"
                 }`}
               >
                 {gender}
@@ -350,7 +357,7 @@ export default function PetaClient({
 
       <div className="grid grid-cols-2 gap-2.5">
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
             Harga maksimal
           </span>
           <select
@@ -359,7 +366,7 @@ export default function PetaClient({
               const rawValue = event.target.value;
               setMaxRent(rawValue === "" ? null : Number(rawValue));
             }}
-            className="h-9 w-full rounded-full border border-slate-300/80 bg-slate-100/75 px-3 text-xs font-medium text-[#0F172A] ring-1 ring-inset ring-white/80 backdrop-blur-md outline-none focus:border-[#047857]"
+            className="glass-input h-9 w-full rounded-full px-3 text-xs font-medium text-slate-900 outline-none"
           >
             {MAX_RENT_OPTIONS.map((option) => (
               <option
@@ -373,7 +380,7 @@ export default function PetaClient({
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
             Jarak ke UNNES
           </span>
           <select
@@ -382,7 +389,7 @@ export default function PetaClient({
               const rawValue = event.target.value;
               setMaxDistance(rawValue === "" ? null : Number(rawValue));
             }}
-            className="h-9 w-full rounded-full border border-slate-300/80 bg-slate-100/75 px-3 text-xs font-medium text-[#0F172A] ring-1 ring-inset ring-white/80 backdrop-blur-md outline-none focus:border-[#047857]"
+            className="glass-input h-9 w-full rounded-full px-3 text-xs font-medium text-slate-900 outline-none"
           >
             {MAX_DISTANCE_OPTIONS.map((option) => (
               <option
@@ -398,11 +405,11 @@ export default function PetaClient({
 
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
             Tempat Sekitar (radius {NEARBY_POI_RADIUS_METERS} m)
           </p>
           {!selectedKost && (
-            <span className="text-[11px] text-[#64748B]">
+            <span className="text-[11px] text-slate-600">
               Pilih kost untuk melihat
             </span>
           )}
@@ -416,10 +423,10 @@ export default function PetaClient({
                 type="button"
                 onClick={() => togglePoiCategory(category)}
                 aria-pressed={enabled}
-                className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md transition-all ${
+                className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-all ${
                   enabled
-                    ? "border-slate-300/85 bg-slate-100/80 text-[#0F172A] ring-1 ring-inset ring-white/80"
-                    : "border-slate-200/70 bg-white/45 text-[#94A3B8]"
+                    ? "glass-pill text-slate-900"
+                    : "border-slate-200/60 bg-white/40 text-slate-400"
                 }`}
               >
                 <Icon size={13} color={enabled ? color : "currentColor"} />
@@ -437,7 +444,7 @@ export default function PetaClient({
     : undefined;
 
   return (
-    <main className="bg-gradient-to-br from-[#ECFDF5]/80 via-slate-100/85 to-[#D1FAE5]/70">
+    <main className="bg-transparent">
       <Header />
       <div className="relative h-[calc(100dvh-64px-64px)] min-h-[500px] overflow-hidden md:h-[calc(100dvh-64px)] lg:grid lg:grid-cols-[minmax(520px,1.15fr)_1fr]">
         <div className="absolute inset-0 z-0 lg:static lg:col-start-2 lg:row-start-1">
@@ -462,15 +469,15 @@ export default function PetaClient({
         {/* COMPACT MOBILE SEARCH & FILTER TRIGGER */}
         <div className="absolute inset-x-3 top-3 z-20 lg:hidden">
           <div className="flex items-center gap-2">
-            <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-300/85 bg-slate-100/80 px-3.5 ring-1 ring-inset ring-white/85 shadow-md backdrop-blur-xl transition-all focus-within:border-[#047857] focus-within:bg-white/90 focus-within:ring-2 focus-within:ring-[#047857]/20">
-              <Search size={16} className="shrink-0 text-[#475569]" />
+            <label className="glass-elevated flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full px-3.5 transition-all focus-within:ring-2 focus-within:ring-emerald-600/25">
+              <Search size={16} className="shrink-0 text-slate-600" />
               <input
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Cari nama kost, area, atau fak..."
                 aria-label="Cari kost"
-                className="w-full min-w-0 appearance-none !border-0 bg-transparent text-sm text-[#0F172A] !outline-none !ring-0 placeholder:text-[#64748B] focus:!outline-none focus-visible:!outline-none"
+                className="w-full min-w-0 appearance-none !border-0 bg-transparent text-sm text-slate-900 !outline-none !ring-0 placeholder:text-slate-500"
               />
             </label>
             <button
@@ -478,16 +485,22 @@ export default function PetaClient({
               onClick={() => setFiltersOpen((open) => !open)}
               aria-expanded={filtersOpen}
               aria-label={`Filter kost${activeFilterCount > 0 ? `, ${activeFilterCount} filter aktif` : ""}`}
-              className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold shadow-md backdrop-blur-xl transition-all ${
+              className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold shadow-md backdrop-blur-xl transition-all duration-200 ease-out active:scale-[0.97] ${
                 filtersOpen || activeFilterCount > 0
-                  ? "border-[#047857]/60 bg-[#ECFDF5]/90 text-[#047857]"
-                  : "border-slate-300/85 bg-slate-100/80 text-[#0F172A] ring-1 ring-inset ring-white/85 hover:bg-white/90"
+                  ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                  : "glass-elevated text-slate-900"
               }`}
             >
               <SlidersHorizontal size={15} />
               <span>Filter</span>
               {activeFilterCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#047857] px-1 text-[10px] font-bold text-white">
+                <span
+                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
+                    filtersOpen || activeFilterCount > 0
+                      ? "bg-white/25 text-white"
+                      : "bg-emerald-600 text-white"
+                  }`}
+                >
                   {activeFilterCount}
                 </span>
               )}
@@ -495,13 +508,13 @@ export default function PetaClient({
           </div>
 
           {filtersOpen && (
-            <div className="mt-2 max-h-[60dvh] overflow-y-auto rounded-[24px] border border-slate-300/80 bg-slate-100/85 p-4 ring-1 ring-inset ring-white/85 shadow-xl backdrop-blur-xl">
+            <div className="glass-elevated mt-2 max-h-[60dvh] overflow-y-auto rounded-3xl p-4">
               {filterPanelContent}
-              <div className="mt-4 flex justify-end border-t border-slate-200/80 pt-3">
+              <div className="mt-4 flex justify-end border-t border-slate-200/70 pt-3">
                 <button
                   type="button"
                   onClick={() => setFiltersOpen(false)}
-                  className="inline-flex min-h-9 items-center rounded-full bg-[#047857] px-4 text-xs font-bold text-white shadow-sm"
+                  className="inline-flex min-h-10 items-center rounded-full bg-emerald-600 px-4 text-xs font-medium text-white shadow-md shadow-emerald-600/20 transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white active:scale-[0.97] active:text-white"
                 >
                   Tampilkan {filteredKost.length} kost
                 </button>
@@ -512,34 +525,33 @@ export default function PetaClient({
 
         {/* SIDEBAR / CATALOG GRID (DESKTOP) / BOTTOM SHEET (MOBILE) */}
         <aside
-          className={`absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[28px] border border-slate-300/75 bg-gradient-to-b from-slate-100/75 via-white/65 to-[#ECFDF5]/60 shadow-xl backdrop-blur-xl lg:static lg:col-start-1 lg:row-start-1 lg:max-h-none lg:rounded-none lg:border-0 lg:border-r lg:border-slate-300/75 lg:shadow-none ${
+          className={`absolute inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-[28px] border border-white/75 bg-white/65 shadow-[0_12px_40px_rgba(15,23,42,0.1)] backdrop-blur-2xl lg:static lg:col-start-1 lg:row-start-1 lg:max-h-none lg:rounded-none lg:border-0 lg:border-r lg:border-white/70 lg:bg-white/50 lg:shadow-none ${
             sheetExpanded ? "max-h-[72%]" : "max-h-[40%]"
           }`}
         >
           {/* DESKTOP HEADER */}
-          <div className="hidden border-b border-slate-200/85 bg-slate-100/70 px-5 py-4 backdrop-blur-xl lg:block">
+          <div className="hidden border-b border-white/70 bg-white/55 px-5 py-4 backdrop-blur-xl lg:block">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#047857]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                   Peta Direktori UNNES
                 </p>
-                <h1 className="mt-0.5 font-heading text-xl font-bold text-[#0F172A]">
+                <h1 className="mt-0.5 font-heading text-xl font-bold text-slate-900">
                   Jelajahi Kost di Peta
                 </h1>
-                <p className="mt-0.5 text-xs tabular-nums text-[#64748B]">
-                  {filteredKost.length} kost ditampilkan · Verified
-                  diprioritaskan
+                <p className="mt-0.5 text-xs tabular-nums text-slate-600">
+                  {filteredKost.length} kost ditampilkan · Verified diprioritaskan
                 </p>
               </div>
 
-              <label className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
+              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
                 <span>Urutkan:</span>
                 <select
                   value={sortBy}
                   onChange={(event) =>
                     setSortBy(event.target.value as SortOption)
                   }
-                  className="rounded-full border border-slate-300/85 bg-slate-100/85 px-3.5 py-1 font-semibold text-[#0F172A] shadow-2xs backdrop-blur-md transition-all outline-none focus:border-[#047857] focus:bg-white/95 focus:ring-2 focus:ring-[#047857]/25"
+                  className="glass-pill rounded-full px-3.5 py-1.5 font-semibold text-slate-900 outline-none focus:border-emerald-600"
                 >
                   <option value="Prioritas Verified">Verified</option>
                   <option value="Harga Termurah">Termurah</option>
@@ -550,15 +562,15 @@ export default function PetaClient({
             </div>
 
             <div className="mt-3 flex items-center gap-2">
-              <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-300/85 bg-slate-100/80 px-3.5 ring-1 ring-inset ring-white/85 shadow-xs backdrop-blur-md transition-all focus-within:border-[#047857] focus-within:bg-white/90 focus-within:ring-2 focus-within:ring-[#047857]/20">
-                <Search size={15} className="shrink-0 text-[#475569]" />
+              <label className="glass-input flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-full px-3.5">
+                <Search size={15} className="shrink-0 text-slate-500" />
                 <input
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Cari nama kost, area, atau fak..."
                   aria-label="Cari kost"
-                  className="w-full min-w-0 appearance-none !border-0 bg-transparent text-xs text-[#0F172A] !outline-none !ring-0 placeholder:text-[#64748B] focus:!outline-none focus-visible:!outline-none"
+                  className="w-full min-w-0 appearance-none !border-0 bg-transparent text-xs text-slate-900 !outline-none !ring-0 placeholder:text-slate-500"
                 />
               </label>
               <button
@@ -566,30 +578,30 @@ export default function PetaClient({
                 onClick={() => setFiltersOpen((open) => !open)}
                 aria-expanded={filtersOpen}
                 aria-label={`Filter kost${activeFilterCount > 0 ? `, ${activeFilterCount} filter aktif` : ""}`}
-                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold backdrop-blur-md transition-all ${
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-all duration-200 ease-out active:scale-[0.97] ${
                   filtersOpen || activeFilterCount > 0
-                    ? "border-[#047857]/60 bg-[#ECFDF5] text-[#047857] shadow-xs"
-                    : "border-slate-300/85 bg-slate-100/80 text-[#334155] ring-1 ring-inset ring-white/85 hover:border-[#047857]/50 hover:bg-white/90"
+                    ? "border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/20 hover:bg-emerald-700 hover:text-white focus-visible:text-white active:text-white"
+                    : "glass-pill text-slate-900"
                 }`}
               >
                 <SlidersHorizontal size={14} />
                 Filter
                 {activeFilterCount > 0 && (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#047857] px-1 text-[10px] font-bold text-white">
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-white/25 px-1 text-[10px] font-bold text-white">
                     {activeFilterCount}
                   </span>
                 )}
               </button>
             </div>
             {filtersOpen && (
-              <div className="mt-3 rounded-[22px] border border-slate-300/80 bg-slate-100/75 p-3.5 ring-1 ring-inset ring-white/80 backdrop-blur-md">
+              <div className="glass-card mt-3 rounded-2xl p-3.5">
                 {filterPanelContent}
               </div>
             )}
           </div>
 
           {/* MOBILE SHEET HANDLE */}
-          <div className="relative flex shrink-0 items-center justify-between border-b border-slate-200/85 bg-slate-100/75 px-4 pb-2.5 pt-8 backdrop-blur-xl lg:hidden">
+          <div className="relative flex shrink-0 items-center justify-between border-b border-white/70 bg-white/60 px-4 pb-2.5 pt-8 backdrop-blur-xl lg:hidden">
             <button
               type="button"
               onClick={() => setSheetExpanded((expanded) => !expanded)}
@@ -601,7 +613,7 @@ export default function PetaClient({
             >
               <span className="h-1 w-10 rounded-full bg-slate-400/80" />
             </button>
-            <p className="text-sm font-bold tabular-nums text-[#0F172A]">
+            <p className="text-sm font-bold tabular-nums text-slate-900">
               {selectedKost
                 ? selectedKost.name
                 : `${filteredKost.length} kost di peta`}
@@ -612,25 +624,25 @@ export default function PetaClient({
                   type="button"
                   onClick={handleClearSelection}
                   aria-label="Batalkan pilihan kost"
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-300/85 bg-slate-100/80 px-3 text-xs font-semibold text-[#475569] ring-1 ring-inset ring-white/80 backdrop-blur-md"
+                  className="glass-pill inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-slate-700"
                 >
                   <X size={13} /> Tutup
                 </button>
               ) : (
-                <MapPin size={16} className="text-[#047857]" />
+                <MapPin size={16} className="text-emerald-700" />
               )}
             </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {selectedKost && (
-              <div className="mb-4 space-y-3 rounded-[24px] border border-slate-300/80 bg-slate-100/75 p-3.5 ring-1 ring-inset ring-white/85 shadow-sm backdrop-blur-xl">
-                <div className="flex items-center justify-between gap-2 rounded-full border border-[#047857]/35 bg-[#ECFDF5]/90 px-3.5 py-2 backdrop-blur-md">
+              <div className="glass-card mb-4 space-y-3 rounded-2xl p-3.5">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50/90 px-3.5 py-2 backdrop-blur-md">
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-[#047857]">
+                    <p className="truncate text-xs font-bold text-emerald-800">
                       Kost dipilih: {selectedKost.name}
                     </p>
-                    <p className="text-[11px] text-[#065F46]">
+                    <p className="text-[11px] text-emerald-700">
                       {poiLoading
                         ? "Mencari tempat sekitar..."
                         : poiError
@@ -647,7 +659,7 @@ export default function PetaClient({
                         type="button"
                         onClick={retryPois}
                         aria-label="Muat ulang tempat sekitar"
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-300/80 bg-white/85 px-3 text-[11px] font-semibold text-amber-800 backdrop-blur-md"
+                        className="glass-pill inline-flex min-h-8 items-center gap-1 rounded-full px-3 text-[11px] font-semibold text-amber-800"
                       >
                         <RefreshCw size={11} /> Muat ulang
                       </button>
@@ -656,7 +668,7 @@ export default function PetaClient({
                       type="button"
                       onClick={handleClearSelection}
                       aria-label="Batalkan pilihan kost"
-                      className="hidden min-h-8 items-center gap-1 rounded-full border border-slate-300/80 bg-white/85 px-3 text-xs font-semibold text-[#475569] backdrop-blur-md hover:text-[#0F172A] lg:inline-flex"
+                      className="glass-pill hidden min-h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-slate-700 hover:text-slate-900 lg:inline-flex"
                     >
                       <X size={13} /> Tutup
                     </button>
@@ -676,10 +688,8 @@ export default function PetaClient({
                 const isVerified = kost.verificationTier === "VERIFIED";
                 const isActive = selectedId === kost.id || hoveredId === kost.id;
                 const photos = Array.isArray(kost.photos) ? kost.photos : [];
-                const facilities = Array.isArray(
-                  (kost as { facilities?: unknown }).facilities
-                )
-                  ? ((kost as { facilities?: string[] }).facilities ?? [])
+                const facilities = Array.isArray(kost.roomFacilities)
+                  ? kost.roomFacilities
                   : [];
                 const faculties = Array.isArray(kost.nearestFaculties)
                   ? kost.nearestFaculties
@@ -696,15 +706,26 @@ export default function PetaClient({
                     key={kost.id}
                     onMouseEnter={() => setHoveredId(kost.id)}
                     onMouseLeave={() => setHoveredId(undefined)}
-                    onClick={() => handleSelectKost(kost.id)}
-                    className={`group flex cursor-pointer flex-col overflow-hidden rounded-[28px] border bg-white/75 p-2 ring-1 ring-inset ring-white/85 shadow-sm backdrop-blur-xl transition-all ${
+                    onClick={() => {
+                      handleSelectKost(kost.id);
+                      if (isVerified) {
+                        trackLeadEvent({
+                          kostId: kost.id,
+                          eventType: "VERIFIED_SPOTLIGHT_CLICK",
+                          sourcePage: "PETA",
+                        });
+                      }
+                    }}
+                    className={`glass-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl ${
                       isActive
-                        ? "border-[#047857] bg-white/90 ring-2 ring-[#047857]/25"
-                        : "border-slate-300/80 hover:border-[#047857]/55 hover:bg-white/85 hover:shadow-md"
+                        ? "border-emerald-600 bg-white/90 ring-2 ring-emerald-500/30 shadow-[0_12px_32px_rgba(16,185,129,0.2)]"
+                        : isVerified
+                          ? "glass-verified hover:bg-white/85"
+                          : "hover:border-slate-300/90 hover:bg-white/85"
                     }`}
                   >
-                    {/* FOTO MEMBULAT + PILL JUMLAH FOTO + PILL IDENTITAS GLASS */}
-                    <div className="relative h-40 w-full overflow-hidden rounded-[22px] bg-slate-200/70">
+                    {/* CLEAN PHOTO AREA — NO BOTTOM OVERLAY */}
+                    <div className="relative h-40 w-full overflow-hidden bg-slate-200/70">
                       {photos[0]?.url ? (
                         <Image
                           src={photos[0].url}
@@ -716,101 +737,104 @@ export default function PetaClient({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
                       ) : (
-                        <div className="h-full w-full bg-slate-200/70" />
+                        <div className="flex h-full w-full items-center justify-center text-xs text-slate-600">
+                          Foto belum tersedia
+                        </div>
                       )}
 
-                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-white/75 bg-[#0F172A]/60 px-2.5 py-1 text-[11px] font-semibold text-white ring-1 ring-inset ring-white/30 backdrop-blur-md">
-                        <Building2 size={11} />
-                        {photoCount}
-                      </span>
-
-                      <div className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-2 rounded-full border border-slate-200/90 bg-slate-100/80 px-2.5 py-1.5 ring-1 ring-inset ring-white/90 shadow-sm backdrop-blur-xl">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#047857]/35 bg-[#ECFDF5] text-xs font-bold text-[#047857]">
-                          {kostTitle.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0 pr-1">
-                          <p className="flex items-center gap-1 truncate text-xs font-bold text-[#0F172A]">
-                            <span className="truncate">{kostTitle}</span>
-                            {isVerified && (
-                              <ShieldCheck
-                                size={12}
-                                className="shrink-0 text-[#047857]"
-                              />
-                            )}
-                          </p>
-                          <p className="truncate text-[11px] text-[#475569]">
-                            Dekat {topFaculty}
-                          </p>
-                        </div>
+                      {/* Top Left: Frosted Rating Badge */}
+                      <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                        {kost.rating !== undefined ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/60 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+                            <Star
+                              size={11}
+                              className="fill-amber-400 text-amber-400"
+                            />
+                            {kost.rating.toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-900/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+                            {kost.genderType ?? "Kost"}
+                          </span>
+                        )}
                       </div>
+
+                      {/* Top Right: Frosted Photo Count Badge */}
+                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/60 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white backdrop-blur-md">
+                        <Building2 size={11} />
+                        {photoCount} foto
+                      </span>
                     </div>
 
-                    {/* DETAIL KARTU */}
-                    <div className="flex flex-1 flex-col justify-between px-2.5 pb-2 pt-3">
+                    {/* CLEAN GLASS CONTENT AREA BELOW PHOTO */}
+                    <div className="flex flex-1 flex-col justify-between p-3.5">
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-2xs backdrop-blur-md ${
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                               isVerified
-                                ? "border-[#047857]/40 bg-[#ECFDF5]/90 text-[#047857]"
-                                : "border-slate-300/85 bg-slate-100/85 text-[#334155]"
+                                ? "kk-verified-shimmer border-emerald-500/35 bg-emerald-50/90 text-emerald-700"
+                                : "border-slate-200/80 bg-white/75 text-slate-700"
                             }`}
                           >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                isVerified ? "bg-[#047857]" : "bg-[#64748B]"
-                              }`}
-                            />
+                            {isVerified && (
+                              <ShieldCheck size={12} className="text-emerald-700" />
+                            )}
                             {isVerified
                               ? `Verified · ${kost.genderType ?? "Kost"}`
                               : `Reguler · ${kost.genderType ?? "Kost"}`}
                           </span>
 
-                          <div className="flex items-center gap-1.5">
-                            {kost.rating !== undefined && (
-                              <span className="inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums text-[#0F172A]">
-                                <Star
-                                  size={12}
-                                  className="fill-[#D97706] text-[#D97706]"
-                                />
-                                {kost.rating.toFixed(1)}
-                              </span>
-                            )}
-                            <Link
-                              href={`/kost/${kost.slug}`}
-                              onClick={(event) => event.stopPropagation()}
-                              aria-label={`Lihat detail ${kostTitle}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-300/85 bg-slate-100/85 text-[#334155] ring-1 ring-inset ring-white/85 shadow-2xs backdrop-blur-md transition-all hover:border-[#047857] hover:bg-[#ECFDF5] hover:text-[#047857]"
-                            >
-                              <ArrowUpRight size={14} />
-                            </Link>
-                          </div>
+                          <Link
+                            href={`/kost/${kost.slug}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (isVerified) {
+                                trackLeadEvent({
+                                  kostId: kost.id,
+                                  eventType: "VERIFIED_SPOTLIGHT_CLICK",
+                                  sourcePage: "PETA",
+                                });
+                              }
+                            }}
+                            aria-label={`Lihat detail ${kostTitle}`}
+                            className="glass-pill kk-tactile inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-700 hover:text-emerald-700"
+                          >
+                            <ArrowUpRight size={14} />
+                          </Link>
                         </div>
 
-                        <p className="mt-2 font-heading text-lg font-bold tabular-nums text-[#0F172A]">
+                        <h2 className="mt-2 truncate font-heading text-sm font-bold text-slate-900">
+                          {kostTitle}
+                        </h2>
+
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium tabular-nums text-slate-600">
+                          <MapPin size={12} className="shrink-0 text-emerald-700" />
+                          <span className="truncate">
+                            {distanceMeters} m • Dekat {topFaculty}
+                          </span>
+                        </p>
+
+                        <p className="mt-2 font-heading text-base font-extrabold tabular-nums text-slate-900">
                           {formatRupiah(monthlyRent)}
-                          <span className="ml-1 text-xs font-normal text-[#64748B]">
+                          <span className="ml-1 text-xs font-normal text-slate-600">
                             /bln
                           </span>
                         </p>
 
-                        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#475569]">
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <MapPin size={12} className="text-[#047857]" />
-                            {distanceMeters} m
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Users size={12} className="text-[#64748B]" />
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/70 px-2 py-0.5">
+                            <Users size={11} className="text-slate-600" />
                             {kost.genderType ?? "Campur"}
                           </span>
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <Sparkles size={12} className="text-[#64748B]" />
-                            <span className="truncate">{topFacility}</span>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/70 px-2 py-0.5">
+                            <Sparkles size={11} className="text-emerald-700" />
+                            {topFacility}
                           </span>
                         </div>
                       </div>
 
-                      <p className="mt-2 truncate text-[11px] text-[#64748B]">
+                      <p className="mt-2.5 truncate border-t border-slate-200/60 pt-2 text-[11px] text-slate-600">
                         {formatKostAddress(kost.address ?? "")}
                       </p>
                     </div>
@@ -820,15 +844,15 @@ export default function PetaClient({
             </div>
 
             {filteredKost.length === 0 && (
-              <div className="rounded-[28px] border border-slate-300/80 bg-slate-100/80 px-5 py-10 text-center ring-1 ring-inset ring-white/85 shadow-sm backdrop-blur-xl">
-                <p className="text-sm text-[#64748B]">
+              <div className="glass-card rounded-2xl px-5 py-10 text-center">
+                <p className="text-sm font-medium text-slate-600">
                   Tidak ada kost yang cocok dengan filter saat ini.
                 </p>
                 {activeFilterCount > 0 && (
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-300/85 bg-white/80 px-3.5 text-xs font-semibold text-[#047857] backdrop-blur-md"
+                    className="glass-pill mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-emerald-700"
                   >
                     <RotateCcw size={13} /> Reset Filter
                   </button>
@@ -837,7 +861,7 @@ export default function PetaClient({
             )}
           </div>
 
-          <p className="hidden border-t border-slate-200/85 bg-slate-100/75 px-5 py-2.5 text-xs text-[#64748B] backdrop-blur-xl lg:block">
+          <p className="hidden border-t border-white/70 bg-white/50 px-5 py-2.5 text-xs text-slate-600 backdrop-blur-xl lg:block">
             Peta © OpenStreetMap contributors
           </p>
         </aside>

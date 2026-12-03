@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Heart, Scale, Trash2 } from "lucide-react";
+import { ArrowRight, Heart, Scale, Trash2 } from "lucide-react";
 import Header from "@/components/layout/header";
 import KostCard from "@/components/kost/KostCard";
 import { CompareBar, ComparisonMatrix } from "@/components/kost/CompareDrawer";
@@ -41,18 +41,18 @@ export default function TersimpanClient({
   }
 
   return (
-    <main className="min-h-[100dvh] bg-[#F8FAFC] pb-32 md:pb-14">
+    <main className="min-h-[100dvh] pb-32 md:pb-14">
       <Header />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#047857]">
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
               Daftar Pilihanmu
             </p>
-            <h1 className="mt-1 font-heading text-3xl font-bold text-[#0F172A]">
+            <h1 className="mt-1 font-heading text-3xl font-bold text-slate-900">
               Kost Tersimpan
             </h1>
-            <p className="mt-2 text-sm text-[#475569]">
+            <p className="mt-2 text-sm text-slate-600">
               {hydrated
                 ? `${savedKost.length} kost tersimpan di perangkat ini (tanpa perlu login).`
                 : "Memuat daftar kost tersimpan..."}
@@ -63,7 +63,7 @@ export default function TersimpanClient({
             <button
               type="button"
               onClick={confirmClearSaved}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#475569] transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              className="glass-pill inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-slate-700 hover:border-rose-300/80 hover:bg-rose-50/90 hover:text-rose-700"
             >
               <Trash2 size={16} />
               Hapus Semua
@@ -77,14 +77,11 @@ export default function TersimpanClient({
             aria-label="Memuat kost tersimpan"
           >
             {[0, 1, 2].map((item) => (
-              <div
-                key={item}
-                className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white"
-              >
-                <div className="aspect-[16/10] animate-pulse bg-slate-100" />
+              <div key={item} className="glass-card overflow-hidden rounded-2xl">
+                <div className="kk-skeleton aspect-[16/10]" />
                 <div className="space-y-3 p-5">
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
-                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                  <div className="kk-skeleton h-4 w-2/3 rounded" />
+                  <div className="kk-skeleton h-3 w-1/2 rounded" />
                 </div>
               </div>
             ))}
@@ -93,73 +90,85 @@ export default function TersimpanClient({
           <div className="space-y-10">
             <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {savedKost.map((kost) => (
-                <KostCard key={kost.id} kost={kost} />
+                <KostCard key={kost.id} kost={kost} sourcePage="TERSIMPAN" />
               ))}
             </div>
 
             {savedKost.length >= 2 && (
               <section>
-                <div className="mb-4 flex items-center gap-2">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#047857]">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-50/90 text-emerald-700">
                     <Scale size={18} />
                   </span>
                   <div>
-                    <h2 className="font-heading text-xl font-bold text-[#0F172A]">
+                    <h2 className="font-heading text-xl font-bold text-slate-900">
                       Perbandingan Kost Tersimpan
                     </h2>
-                    <p className="text-xs text-[#64748B]">
+                    <p className="text-xs text-slate-600">
                       Bandingkan status verifikasi, biaya, jarak, dan hasil uji 4 pilar secara langsung
                     </p>
                   </div>
                 </div>
-                <ComparisonMatrix items={savedKost.slice(0, 3)} />
+                <ComparisonMatrix
+                  items={savedKost.slice(0, 3)}
+                  sourcePage="TERSIMPAN"
+                />
               </section>
             )}
           </div>
         ) : (
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white px-6 py-14 text-center">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#ECFDF5] text-[#047857]">
-              <Heart size={25} />
+          <div className="glass-card mx-auto max-w-xl rounded-3xl px-6 py-12 text-center sm:px-10">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/25 bg-emerald-50/90 text-emerald-700 shadow-xs">
+              <Heart size={24} />
             </span>
-            <h2 className="mt-4 font-heading text-xl font-bold text-[#0F172A]">
+            <h2 className="mt-4 font-heading text-xl font-bold text-slate-900">
               {savedIds.length > 0
                 ? "Kost tersimpan tidak tersedia"
                 : "Belum ada kost tersimpan"}
             </h2>
-            <p className="mt-2 text-sm text-[#475569]">
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-600">
               {savedIds.length > 0
                 ? "Data kost yang pernah kamu simpan sudah tidak ditemukan."
-                : "Tekan ikon hati pada kartu kost untuk menyimpannya di perangkat ini."}
+                : "Tekan ikon hati pada kartu kost untuk menyimpannya di perangkat ini dan membandingkannya nanti."}
             </p>
             <Link
               href="/"
-              className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-[#047857] px-5 text-sm font-bold !text-white transition-colors hover:bg-[#065F46]"
+              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-medium text-white shadow-md shadow-emerald-600/20 transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white active:scale-[0.97] active:text-white"
             >
               Jelajahi Kost
+              <ArrowRight size={16} />
             </Link>
           </div>
         )}
 
         {savedKost.length === 0 && (
           <section className="mt-12">
-            <div className="mb-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#047857]">
-                Pilihan Teratas
-              </p>
-              <h2 className="mt-1 font-heading text-2xl font-bold text-[#0F172A]">
-                Rekomendasi Kost Dekat UNNES
-              </h2>
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                  Pilihan Teratas
+                </p>
+                <h2 className="mt-1 font-heading text-2xl font-bold text-slate-900">
+                  Rekomendasi Kost Dekat UNNES
+                </h2>
+              </div>
+              <Link
+                href="/"
+                className="text-xs font-semibold text-emerald-700 hover:underline sm:text-sm"
+              >
+                Lihat semua kost
+              </Link>
             </div>
             <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {recommendations.map((kost) => (
-                <KostCard key={kost.id} kost={kost} />
+                <KostCard key={kost.id} kost={kost} sourcePage="TERSIMPAN" />
               ))}
             </div>
           </section>
         )}
       </div>
 
-      <CompareBar kostData={kostData} />
+      <CompareBar kostData={kostData} sourcePage="TERSIMPAN" />
     </main>
   );
 }

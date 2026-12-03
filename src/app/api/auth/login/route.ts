@@ -1,12 +1,6 @@
 import { NextResponse } from "next/server";
-import { compare } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import {
-  assertAuthConfigured,
-  createSessionToken,
-  SESSION_COOKIE_NAME,
-  sessionCookieOptions,
-} from "@/lib/authSession";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -30,10 +24,11 @@ export async function POST(request: Request) {
   const email =
     typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const password = typeof input.password === "string" ? input.password : "";
+
   if (
     email.length > 254 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    password.length < 8 ||
+    !password ||
     new TextEncoder().encode(password).byteLength > 72
   ) {
     return NextResponse.json(
@@ -43,37 +38,82 @@ export async function POST(request: Request) {
   }
 
   try {
-    assertAuthConfigured();
-  } catch {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error || !data.user) {
+      return NextResponse.json(
+        { message: "Email atau kata sandi salah." },
+        { status: 401 }
+      );
+    }
+
+    let profile = await prisma.user.findUnique({
+      where: { id: data.user.id },
+      select: {
+        id: true,
+        fullName: true,
+        role: true,
+        verificationStatus: true,
+      },
+    });
+
+    if (!profile) {
+      profile = await prisma.user.findUnique({
+        where: { email },
+        select: {
+          id: true,
+          fullName: true,
+          role: true,
+          verificationStatus: true,
+        },
+      });
+    }
+
+    if (!profile) {
+      const metaName =
+        typeof data.user.user_metadata?.fullName === "string" &&
+        data.user.user_metadata.fullName.trim()
+          ? data.user.user_metadata.fullName.trim()
+          : email.split("@")[0] || "Pengguna KlikKost";
+
+      profile = await prisma.user.create({
+        data: {
+          id: data.user.id,
+          email,
+          fullName: metaName,
+          role: "OWNER",
+          verificationStatus: "PENDING",
+        },
+        select: {
+          id: true,
+          fullName: true,
+          role: true,
+          verificationStatus: true,
+        },
+      });
+    }
+
+    const redirectTo = profile.role === "ADMIN" ? "/admin" : "/akun";
+
+    return NextResponse.json({
+      user: {
+        id: profile.id,
+        name: profile.fullName,
+        fullName: profile.fullName,
+        role: profile.role,
+        verificationStatus: profile.verificationStatus,
+      },
+      redirectTo,
+    });
+  } catch (error) {
+    console.error("Gagal login Supabase:", error);
     return NextResponse.json(
-      { message: "Konfigurasi autentikasi belum lengkap." },
+      { message: "Layanan autentikasi sedang bermasalah. Coba lagi." },
       { status: 500 }
     );
   }
-
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true, name: true, role: true, passwordHash: true },
-  });
-  if (
-    !user ||
-    user.role !== "OWNER" ||
-    !user.passwordHash ||
-    !(await compare(password, user.passwordHash))
-  ) {
-    return NextResponse.json(
-      { message: "Email atau kata sandi salah." },
-      { status: 401 }
-    );
-  }
-
-  const token = await createSessionToken({
-    userId: user.id,
-    role: user.role,
-  });
-  const response = NextResponse.json({
-    user: { name: user.name, role: user.role },
-  });
-  response.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions());
-  return response;
 }

@@ -7,12 +7,18 @@ interface BadgeProps {
 }
 
 const variantStyles: Record<NonNullable<BadgeProps["variant"]>, string> = {
-  default: "border-slate-200 bg-slate-100 text-[#475569] hover:bg-slate-200",
-  verified: "border-emerald-200 bg-[#ECFDF5] text-[#047857] hover:bg-emerald-100",
-  regular: "border-slate-200 bg-white text-[#475569] hover:bg-slate-50",
-  warning: "border-amber-200 bg-amber-50 text-[#D97706] hover:bg-amber-100",
-  gender: "border-slate-200 bg-white/95 text-[#0F172A] hover:bg-white",
-  danger: "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+  default:
+    "border-slate-200/80 bg-white/75 text-slate-700 backdrop-blur-md hover:bg-white/90",
+  verified:
+    "border-emerald-500/35 bg-emerald-50/90 text-emerald-800 backdrop-blur-md",
+  regular:
+    "border-slate-200/80 bg-white/80 text-slate-700 backdrop-blur-md",
+  warning:
+    "border-amber-300/70 bg-amber-50/90 text-amber-800 backdrop-blur-md",
+  gender:
+    "border-white/70 bg-white/85 text-slate-900 backdrop-blur-md shadow-xs",
+  danger:
+    "border-rose-300/70 bg-rose-50/90 text-rose-700 backdrop-blur-md",
 };
 
 export default function Badge({

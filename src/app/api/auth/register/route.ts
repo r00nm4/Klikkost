@@ -1,13 +1,24 @@
 import { NextResponse } from "next/server";
-import { Prisma, Role } from "@prisma/client";
-import { hash } from "bcryptjs";
+import { OwnerVerificationStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
-  assertAuthConfigured,
-  createSessionToken,
-  SESSION_COOKIE_NAME,
-  sessionCookieOptions,
-} from "@/lib/authSession";
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
+
+function normalizeWhatsapp(raw: string): string | null {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return null;
+  const normalized = digits.startsWith("0")
+    ? `62${digits.slice(1)}`
+    : digits.startsWith("62")
+    ? digits
+    : digits.startsWith("8")
+    ? `62${digits}`
+    : digits;
+
+  return /^628\d{7,13}$/.test(normalized) ? normalized : null;
+}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -28,62 +39,128 @@ export async function POST(request: Request) {
   }
 
   const input = body as Record<string, unknown>;
-  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const fullName =
+    typeof input.fullName === "string"
+      ? input.fullName.trim()
+      : typeof input.name === "string"
+      ? input.name.trim()
+      : "";
   const email =
     typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const rawPhone =
+    typeof input.phoneWhatsApp === "string" ? input.phoneWhatsApp.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
 
-  if (!name || name.length > 100) {
+  if (!fullName || fullName.length > 100) {
     return NextResponse.json(
-      { message: "Nama wajib diisi dan maksimal 100 karakter." },
+      { message: "Nama lengkap wajib diisi dan maksimal 100 karakter." },
       { status: 400 }
     );
   }
-  if (
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
+
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json(
       { message: "Alamat email tidak valid." },
       { status: 400 }
     );
   }
-  if (password.length < 8 || new TextEncoder().encode(password).byteLength > 72) {
+
+  const phoneWhatsApp = normalizeWhatsapp(rawPhone);
+  if (!phoneWhatsApp) {
     return NextResponse.json(
-      { message: "Kata sandi harus 8-72 byte." },
+      {
+        message:
+          "Nomor WhatsApp tidak valid. Gunakan format 628... atau 08... (9-15 digit).",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (
+    password.length < 8 ||
+    new TextEncoder().encode(password).byteLength > 72
+  ) {
+    return NextResponse.json(
+      { message: "Kata sandi minimal 8 karakter dan maksimal 72 byte." },
       { status: 400 }
     );
   }
 
   try {
-    assertAuthConfigured();
-  } catch {
-    return NextResponse.json(
-      { message: "Konfigurasi autentikasi belum lengkap." },
-      { status: 500 }
-    );
-  }
+    const existingPrisma = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (existingPrisma) {
+      return NextResponse.json(
+        { message: "Email tersebut sudah terdaftar." },
+        { status: 409 }
+      );
+    }
 
-  const passwordHash = await hash(password, 12);
-  try {
+    const supabaseAdmin = createSupabaseAdminClient();
+    const { data: createdAuth, error: authError } =
+      await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          fullName,
+          phoneWhatsApp,
+          role: "OWNER",
+        },
+      });
+
+    if (authError || !createdAuth.user) {
+      const msg = authError?.message?.toLowerCase() ?? "";
+      if (msg.includes("already") || msg.includes("registered")) {
+        return NextResponse.json(
+          { message: "Email tersebut sudah terdaftar." },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json(
+        {
+          message:
+            authError?.message || "Pendaftaran akun di layanan autentikasi gagal.",
+        },
+        { status: 400 }
+      );
+    }
+
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role: Role.OWNER },
-      select: { id: true, role: true },
+      data: {
+        id: createdAuth.user.id,
+        email,
+        fullName,
+        phoneWhatsApp,
+        role: Role.OWNER,
+        verificationStatus: OwnerVerificationStatus.PENDING,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        role: true,
+        verificationStatus: true,
+      },
     });
-    const token = await createSessionToken({
-      userId: user.id,
-      role: user.role,
-    });
-    const response = NextResponse.json(
-      { user: { name, role: "OWNER" } },
+
+    const supabase = await createSupabaseServerClient();
+    await supabase.auth.signInWithPassword({ email, password });
+
+    return NextResponse.json(
+      {
+        user: {
+          id: user.id,
+          name: user.fullName,
+          fullName: user.fullName,
+          role: user.role,
+          verificationStatus: user.verificationStatus,
+        },
+        redirectTo: "/akun",
+      },
       { status: 201 }
     );
-    response.cookies.set(
-      SESSION_COOKIE_NAME,
-      token,
-      sessionCookieOptions()
-    );
-    return response;
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -94,6 +171,10 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    throw error;
+    console.error("Gagal mendaftar:", error);
+    return NextResponse.json(
+      { message: "Terjadi kesalahan saat mendaftarkan akun." },
+      { status: 500 }
+    );
   }
 }

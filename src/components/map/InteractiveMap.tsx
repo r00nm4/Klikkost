@@ -35,6 +35,8 @@ import type {
 } from "@/types/map";
 import { UNNES_MAP_CENTER } from "@/constants/map";
 import { NEARBY_POI_RADIUS_METERS } from "@/hooks/useNearbyPois";
+import { trackLeadEvent } from "@/lib/analytics";
+import { useSavedStore } from "@/store/savedStore";
 import { formatKostAddress } from "@/utils/formatKostAddress";
 import { formatRupiah } from "@/utils/formatRupiah";
 import MapLegend from "./MapLegend";
@@ -243,7 +245,7 @@ const ClusterMarker = memo(function ClusterMarker({
     () =>
       divIcon({
         className: "cluster-marker-wrapper",
-        html: `<span class="cluster-marker" style="display:inline-flex !important;align-items:center !important;gap:6px !important;padding:6px 12px !important;border-radius:9999px !important;font-size:12px !important;font-weight:700 !important;line-height:1.1 !important;white-space:nowrap !important;background:rgba(226,232,240,0.68) !important;color:#0F172A !important;border:1px solid rgba(255,255,255,0.92) !important;backdrop-filter:blur(14px) saturate(150%) !important;-webkit-backdrop-filter:blur(14px) saturate(150%) !important;box-shadow:0 6px 18px rgba(15,23,42,0.14),inset 0 1px 0 rgba(255,255,255,0.9) !important;">${cluster.kosts.length} kost · Rp ${Math.round(cluster.minRent / 1000)}rb+</span>`,
+        html: `<span class="cluster-marker">${cluster.kosts.length} kost · Rp ${Math.round(cluster.minRent / 1000)}rb+</span>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       }),
@@ -296,13 +298,7 @@ const PriceMarker = memo(function PriceMarker({
     () =>
       divIcon({
         className: "price-marker-wrapper",
-        html: `<span class="price-marker${isVerified ? " price-marker-verified" : ""}${active ? " price-marker-active" : ""}" style="display:inline-flex !important;align-items:center !important;gap:4px !important;padding:5px 11px !important;border-radius:9999px !important;font-size:12px !important;font-weight:700 !important;line-height:1.1 !important;white-space:nowrap !important;backdrop-filter:blur(14px) saturate(150%) !important;-webkit-backdrop-filter:blur(14px) saturate(150%) !important;transition:all 150ms ease !important;${
-          active
-            ? "background:rgba(4,120,87,0.84) !important;color:#ffffff !important;border:1px solid rgba(255,255,255,0.88) !important;box-shadow:0 8px 20px rgba(4,120,87,0.28),inset 0 1px 0 rgba(255,255,255,0.8) !important;transform:scale(1.06) !important;"
-            : isVerified
-              ? "background:rgba(209,250,229,0.65) !important;color:#047857 !important;border:1px solid rgba(255,255,255,0.92) !important;box-shadow:0 4px 14px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.92) !important;"
-              : "background:rgba(226,232,240,0.65) !important;color:#0F172A !important;border:1px solid rgba(255,255,255,0.92) !important;box-shadow:0 4px 14px rgba(15,23,42,0.12),inset 0 1px 0 rgba(255,255,255,0.92) !important;"
-        }">${isVerified ? "✓ " : ""}Rp ${Math.round(monthlyRent / 1000)}rb</span>`,
+        html: `<span class="price-marker${isVerified ? " price-marker-verified" : ""}${active ? " price-marker-active" : ""}">${isVerified ? "✓ " : ""}Rp ${Math.round(monthlyRent / 1000)}rb</span>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       }),
@@ -440,7 +436,16 @@ const PriceMarker = memo(function PriceMarker({
               </p>
               <a
                 href={`/kost/${kost.slug}`}
-                className="inline-flex h-7 shrink-0 items-center rounded-full border border-[#047857]/40 bg-[#047857] px-3 text-[11px] font-semibold !text-white shadow-xs transition-colors hover:bg-[#065f46]"
+                onClick={() => {
+                  if (isVerified) {
+                    trackLeadEvent({
+                      kostId: kost.id,
+                      eventType: "VERIFIED_SPOTLIGHT_CLICK",
+                      sourcePage: "PETA",
+                    });
+                  }
+                }}
+                className="inline-flex h-7 shrink-0 items-center rounded-full border border-emerald-700/40 bg-emerald-600 px-3 text-[11px] font-semibold text-white shadow-xs transition-all duration-200 ease-out hover:bg-emerald-700 hover:text-white focus-visible:text-white active:scale-[0.97] active:text-white"
               >
                 Detail
               </a>
@@ -528,13 +533,15 @@ export default function InteractiveMap({
 }: InteractiveMapProps) {
   const [zoom, setZoom] = useState(15);
   const [recenterSignal, setRecenterSignal] = useState(0);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const favoriteIds = useSavedStore((state) => state.savedIds);
+  const toggleSaved = useSavedStore((state) => state.toggleSaved);
 
-  const handleToggleFavorite = useCallback((id: string) => {
-    setFavoriteIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  }, []);
+  const handleToggleFavorite = useCallback(
+    (id: string) => {
+      toggleSaved(id);
+    },
+    [toggleSaved]
+  );
 
   const selected = useMemo(
     () => kosts.find((kost) => kost.id === selectedId),
@@ -717,15 +724,9 @@ export default function InteractiveMap({
         onClick={handleRecenter}
         title="Pusatkan tampilan peta"
         aria-label="Pusatkan tampilan peta"
-        className={`absolute right-3 z-10 inline-flex h-10 items-center gap-1.5 rounded-full border border-white/90 bg-slate-200/70 px-3.5 text-xs font-semibold text-[#0F172A] shadow-md backdrop-blur-md transition-all hover:border-[#047857]/50 hover:bg-slate-100/85 hover:text-[#047857] ${
-          compact
-            ? "bottom-3"
-            : legendPlacement === "below-filters"
-              ? "top-29 lg:top-15"
-              : "top-15"
-        }`}
+        className="glass-elevated absolute bottom-7 right-4 z-[500] inline-flex h-10 items-center gap-1.5 rounded-full border border-white/90 bg-white/85 px-3.5 text-xs font-semibold text-slate-900 shadow-lg backdrop-blur-xl transition-all duration-200 ease-out hover:border-emerald-600/50 hover:bg-white hover:text-emerald-700 active:scale-[0.97]"
       >
-        <Crosshair size={14} className="text-[#047857]" />
+        <Crosshair size={15} strokeWidth={2.2} className="text-emerald-700" />
         <span className="hidden sm:inline">Pusatkan</span>
       </button>
 

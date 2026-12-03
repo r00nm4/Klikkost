@@ -24,6 +24,7 @@ export interface KostInspectionReport {
     verifiedOwnerName: string;
     role: "Pemilik" | "Penjaga Resmi";
     antiFraudVerified: boolean;
+    legalityNote?: string;
   };
   documentation: {
     noWideAngleLens: boolean;

@@ -1,45 +1,81 @@
-import { cookies } from "next/headers";
+import "server-only";
+import type { OwnerVerificationStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import {
-  SESSION_COOKIE_NAME,
-  type AppRole,
-  verifySessionToken,
-} from "@/lib/authSession";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type CurrentUser =
-  | {
-      id: string;
-      name: string;
-      email: string;
-      role: AppRole;
-    }
-  | {
-      name: "Admin";
-      role: "ADMIN";
-    };
+export type CurrentUser = {
+  id: string;
+  email: string;
+  fullName: string;
+  name: string;
+  phoneWhatsApp: string | null;
+  role: Role;
+  verificationStatus: OwnerVerificationStatus;
+  rejectionNote: string | null;
+};
+
+const userSelect = {
+  id: true,
+  email: true,
+  fullName: true,
+  phoneWhatsApp: true,
+  role: true,
+  verificationStatus: true,
+  rejectionNote: true,
+} as const;
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const cookieStore = await cookies();
-  const legacyAdminSession = cookieStore.get("klikkost_admin_session")?.value;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user: authUser },
+      error,
+    } = await supabase.auth.getUser();
 
-  if (
-    process.env.ADMIN_SESSION_SECRET &&
-    legacyAdminSession === process.env.ADMIN_SESSION_SECRET
-  ) {
-    return { name: "Admin", role: "ADMIN" };
+    if (error || !authUser || !authUser.email) {
+      return null;
+    }
+
+    let profile = await prisma.user.findUnique({
+      where: { id: authUser.id },
+      select: userSelect,
+    });
+
+    if (!profile) {
+      profile = await prisma.user.findUnique({
+        where: { email: authUser.email.toLowerCase() },
+        select: userSelect,
+      });
+    }
+
+    if (!profile) {
+      const metaName =
+        typeof authUser.user_metadata?.fullName === "string" &&
+        authUser.user_metadata.fullName.trim()
+          ? authUser.user_metadata.fullName.trim()
+          : authUser.email.split("@")[0] || "Pengguna KlikKost";
+
+      profile = await prisma.user.create({
+        data: {
+          id: authUser.id,
+          email: authUser.email.toLowerCase(),
+          fullName: metaName,
+          phoneWhatsApp:
+            typeof authUser.user_metadata?.phoneWhatsApp === "string"
+              ? authUser.user_metadata.phoneWhatsApp
+              : null,
+          role: "OWNER",
+          verificationStatus: "PENDING",
+        },
+        select: userSelect,
+      });
+    }
+
+    return {
+      ...profile,
+      name: profile.fullName,
+    };
+  } catch {
+    return null;
   }
-
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
-
-  const session = await verifySessionToken(token);
-  if (!session) return null;
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { id: true, name: true, email: true, role: true },
-  });
-
-  if (!user || user.role !== session.role) return null;
-  return user;
 }
